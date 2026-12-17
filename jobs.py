@@ -22,11 +22,13 @@ def status(token):
         return jobs[token].copy()
 
 
-def dispatch(fn, *args):
-    if request.headers.get("Prefer") != "respond-async":
+def dispatch(fn, *args, token=None):
+    if token is None and request.headers.get("Prefer") != "respond-async":
         return fn(*args, progress=lambda _: None)
-    token = uuid4().hex
+    token = token or uuid4().hex
     with lock:
+        if token in jobs and "expires" not in jobs[token]:
+            return {"job": token}, 202
         if sum("expires" not in j for j in jobs.values()) >= 4:
             return {"error": "Queue full. Try again shortly."}, 429
         for key in list(jobs):

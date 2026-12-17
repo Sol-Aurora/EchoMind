@@ -82,6 +82,14 @@ class Library(TestCase):
                 page.get_by_text("On Friday", exact=True).wait_for()
                 page.locator("#cards button").first.click()
                 page.wait_for_function("audio.currentTime>=4 && !audio.paused")
+            page.evaluate("audio.pause(); audio.currentTime = 5")
+            page.fill("#query", "Fri")
+            page.focus("#language")
+            page.keyboard.press("Enter")
+            self.assertEqual(page.inner_text("#all"), "转写全文")
+            self.assertEqual(page.input_value("#query"), "Fri")
+            self.assertAlmostEqual(page.evaluate("audio.currentTime"), 5, places=1)
+            page.emulate_media(color_scheme="dark")
             page.set_viewport_size({"width": 375, "height": 800})
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=375"))
             b.close()
@@ -147,3 +155,61 @@ class Library(TestCase):
                     break
                 time.sleep(0.02)
             self.assertEqual(job["result"]["answers"][0]["text"], "Friday")
+
+    def test_recover_import(self):
+        from jobs import pool
+
+        # Simulate a service exit immediately after the upload was accepted.
+        with patch.object(pool, "submit"), patch("jobs.jobs", {}):
+            with open("demo.wav", "rb") as audio:
+                response = self.c.post(
+                    "/meetings", data={"audio": audio},
+                    headers={**self.h, "Prefer": "respond-async"},
+                )
+            token = response.json["job"]
+        path = "/meetings/imports/" + token
+        self.assertEqual(self.c.get("/meetings/imports").json, [
+            {"title": "demo", "token": token}
+        ])
+        with patch("app.transcribe", return_value=[]) as model:
+            self.c.post(path, headers=self.h)
+            pool.submit(lambda: None).result(timeout=5)
+            self.assertEqual(self.c.get("/meetings").json, [])
+            model.return_value = [dict(start=4, end=8, text="We agreed.")]
+            self.c.post(path, headers=self.h)
+            pool.submit(lambda: None).result(timeout=5)
+            self.assertEqual(model.call_args.args[0].read(4), b"RIFF")
+        self.assertEqual(self.c.post(path, headers=self.h).status_code, 404)
+        self.assertEqual(self.c.get("/meetings/imports").json, [])
+        self.assertEqual(len(self.c.get("/meetings").json), 1)
+        self.assertEqual(self.c.get("/meetings/1").json["rows"][0]["start"], 4)
+
+    def test_cancel_running_import(self):
+        from threading import Event
+        from jobs import pool
+
+        started, release = Event(), Event()
+
+        def transcribe(*args):
+            started.set()
+            release.wait(5)
+            return [dict(start=0, end=1, text="We agreed.")]
+
+        with patch("app.transcribe", side_effect=transcribe) as model:
+            with open("demo.wav", "rb") as audio:
+                response = self.c.post(
+                    "/meetings", data={"audio": audio},
+                    headers={**self.h, "Prefer": "respond-async"},
+                )
+            token = response.json["job"]
+            path = "/meetings/imports/" + token
+            try:
+                self.assertTrue(started.wait(3))
+                self.assertEqual(self.c.post(path, headers=self.h).json["job"], token)
+                self.assertEqual(self.c.delete(path, headers=self.h).status_code, 204)
+            finally:
+                release.set()
+                pool.submit(lambda: None).result(timeout=5)
+            model.assert_called_once()
+        self.assertEqual(self.c.get("/meetings/imports").json, [])
+        self.assertEqual(self.c.get("/meetings").json, [])

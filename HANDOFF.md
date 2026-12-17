@@ -1,6 +1,6 @@
 # EchoMind · Windows 11 handoff
 
-Start with native Python on x64 Windows. Use Git for Windows, Python 3.12 x64 with the Python launcher and a modern browser. The CPU path works without CUDA. Docker and Ollama are optional. CI runs on Linux. The Windows instructions still need a native smoke test.
+Start with native Python on x64 Windows. Use Git for Windows, Python 3.12 x64 with the Python launcher and a modern browser. The CPU path works without CUDA. Docker and Ollama are optional. CI runs on Linux. Windows browser tests ran on Python 3.12.7 with installed Chrome. Set CHROME to the browser executable to reuse a local installation for tests.
 
 ## First run in PowerShell
 

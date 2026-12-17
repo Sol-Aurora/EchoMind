@@ -17,6 +17,8 @@ python app.py
 
 Visit [127.0.0.1:5050](http://127.0.0.1:5050) and choose **Load sample meeting**. Click the decision to hear seconds 4–8. The sample uses synthetic speech and hand-timed text. Choose **Import recording** to transcribe a real file locally with Whisper. Set `ECHO_ASR` before startup to change the default `base` model.
 
+Use **中文** or **English** in the header to switch languages without resetting playback or search. This changes the interface and export labels. Transcript text stays in its original language.
+
 Search meetings by title or filter the current view by text. Rename or delete a meeting in the toolbar. **Export notes** saves the transcript and generated notes with timestamps as plain text.
 
 ## Optional AI notes
@@ -37,7 +39,7 @@ Open **Ask**, enter “When is the launch?” on the sample, and choose **Ask AI
 
 Choose **Generate AI notes** and open **Tasks** to review commitments, owners and deadlines. Regenerate older notes to populate these fields. Missing details are marked Unassigned or No deadline. Dates stay in the original wording. Check the recording before relying on any assignment. Export includes these fields.
 
-The web client requests asynchronous inference. One in-process worker processes up to four outstanding jobs in order. Progress reflects segment timestamps or batches processed. Restarting the service drops unfinished jobs. Results remain available to the polling client for ten minutes. Run a single server process.
+The web client requests asynchronous inference. One in-process worker processes up to four outstanding jobs in order. Progress reflects segment timestamps or batches processed. Restarting the service clears active jobs. Web uploads stay in the local database until imported or discarded. Under **Unfinished imports**, select **Retry / track** to reconnect or restart transcription from the beginning. Select **Discard** to remove a pending recording. An active model call may take time to stop. Restart interrupted AI requests manually. Results remain available to the polling client for ten minutes. Run a single server process.
 
 ## Docker Compose
 

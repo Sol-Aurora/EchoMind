@@ -2,9 +2,9 @@
 
 The browser loads templates/index.html and static/ui.js. Flask in app.py owns the meeting API and SQLite storage. The native server listens on loopback port 5050. This single-user app has no authentication. Keep it off public networks.
 
-1. Import accepts multipart audio within a 64 MiB request limit. The server reads the upload into memory and uses a temporary file for faster-whisper CPU int8 transcription in echo.py. The demo bypasses this step.
+1. Import accepts multipart audio within a 64 MiB request limit. The server reads the upload into memory and uses an in-memory byte stream for faster-whisper CPU int8 transcription in echo.py. The demo bypasses this step.
 2. SQLite stores the audio blob, MIME type, transcript rows and AI notes in instance/library.db. Audio requests support byte ranges. The browser decodes audio separately for the waveform, so long recordings can require substantial memory.
-3. The UI requests asynchronous processing with `Prefer: respond-async`. jobs.py admits four outstanding jobs, runs one at a time and exposes progress at `/meetings/jobs/<token>`. Results expire after ten minutes. Restarting loses the queue. Use one server process.
+3. The UI requests asynchronous processing with `Prefer: respond-async`. jobs.py admits four outstanding jobs, runs one at a time and exposes progress at `/meetings/jobs/<token>`. Results expire after ten minutes. Restarting loses the queue. The imports table retains pending web recordings. Retrying an active token attaches to its job. On completion a single transaction deletes the pending row and inserts the meeting. Discard deletes the pending row and prevents later publication. Cancellation is cooperative at segment boundaries. Use one server process.
 4. Analysis sends transcript batches to local Ollama on port 11434. Source indices refer to original transcript rows. Validation checks indices and applies text heuristics. Semantic accuracy still requires listening. Answers stay temporary. Generated notes persist.
 5. The standalone CLI in echo.py embeds the full recording in review.html output. Treat exported HTML as sensitive.
 

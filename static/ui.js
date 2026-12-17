@@ -9,7 +9,11 @@ let meetings = [],
   revision = 0;
 const clock = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
-const statusText = (t) => (el("status").textContent = t);
+let latestStatus = "";
+function statusText(message) {
+  latestStatus = message;
+  el("status").textContent = tr(message);
+}
 async function api(path = "", method = "GET", body) {
   const r = await fetch("/meetings" + path, {
     method,
@@ -27,6 +31,7 @@ async function api(path = "", method = "GET", body) {
         "Request failed (" + r.status + ")",
     );
   if (data?.job) {
+    if (!path || path.startsWith("/imports/")) await showImports();
     for (;;) {
       const job = await api("/jobs/" + data.job);
       if (job.result) {
@@ -40,6 +45,35 @@ async function api(path = "", method = "GET", body) {
   return data;
 }
 window.onunhandledrejection = (e) => statusText(e.reason.message);
+let importRevision = 0;
+async function showImports() {
+  const version = ++importRevision;
+  const pending = await api("/imports");
+  if (version !== importRevision) return;
+  el("pending").hidden = !pending.length;
+  el("imports").replaceChildren();
+  for (const { token, title } of pending) {
+    const row = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = title;
+    const retry = document.createElement("button");
+    retry.textContent = tr("Retry / track");
+    retry.disabled = el("add").disabled;
+    retry.onclick = () => upload(undefined, "/imports/" + token);
+    const discard = document.createElement("button");
+    discard.textContent = tr("Discard");
+    discard.onclick = async () => {
+      if (!confirm(tr("Cancel this import and discard its local recording?"))) return;
+      try {
+        await api("/imports/" + token, "DELETE");
+      } finally {
+        await showImports();
+      }
+    };
+    row.append(name, retry, discard);
+    el("imports").append(row);
+  }
+}
 function library() {
   const list = el("library");
   list.replaceChildren();
@@ -75,12 +109,7 @@ async function select(id) {
     return;
   }
   el("title").textContent = m.title;
-  el("date").textContent =
-    "Added " +
-    new Date(m.created.replace(" ", "T") + "Z").toLocaleString() +
-    "   ·   " +
-    m.rows.length +
-    " segments";
+  showDate();
   audio.src = "/meetings/" + id + "/audio";
   el("wave").replaceChildren();
   drawWave(audio.src, v);
@@ -107,38 +136,47 @@ async function drawWave(url, v) {
       el("wave").append(bar);
     }
   } catch {
-    if (v === revision) el("wave").textContent = "Waveform unavailable";
+    if (v === revision) el("wave").textContent = tr("Waveform unavailable");
   }
 }
 function tick() {
   if (audio.currentTime >= end) {
     audio.pause();
+    audio.currentTime = end;
     end = Infinity;
   }
   if (!audio.paused && isFinite(end)) requestAnimationFrame(tick);
 }
 audio.onplay = tick;
 audio.onended = () => (end = Infinity);
-function view(next) {
+function showDate() {
+  const date = new Date(current.created.replace(" ", "T") + "Z");
+  el("date").textContent = chinese
+    ? `添加于 ${date.toLocaleString("zh-CN")} · ${current.rows.length} 个片段`
+    : `Added ${date.toLocaleString("en-US")} · ${current.rows.length} segments`;
+}
+function view(next, keepSearch = false) {
   mode = next;
   el("qa").hidden = mode !== "answers";
-  el("query").value = "";
+  if (!keepSearch) el("query").value = "";
   for (const k of ["all", "high", "notes", "tasks", "answers"])
     el(k).setAttribute("aria-pressed", k === mode);
-  el("hint").textContent = {
+  const hints = {
     tasks:
       "Generate AI notes to extract tasks. Verify owners and dates against the recording.",
-    answers: current.question || "Ask a question to find supporting clips.",
+    answers: "Ask a question to find supporting clips.",
     high: "Rule-based suggestions · Select a quote to play it.",
     all: "Select a segment to hear the original audio.",
     notes: "AI notes may contain mistakes. Select a note to check its source.",
-  }[mode];
+  };
+  el("hint").textContent = mode === "answers" && current.question
+    ? current.question : tr(hints[mode]);
   render();
 }
 function label(n) {
   return n.kind === "Task"
-    ? "Task · " + (n.owner || "Unassigned") + " · " + (n.due || "No deadline")
-    : n.kind || "Note";
+    ? tr("Task") + " · " + (n.owner || tr("Unassigned")) + " · " + (n.due || tr("No deadline"))
+    : tr(n.kind || "Note");
 }
 function render() {
   const list = el("cards");
@@ -161,10 +199,10 @@ function render() {
     b.querySelector("time").textContent = "▶ " + clock(r.start);
     b.querySelector("b").textContent =
       mode === "answers"
-        ? "Source " + (item.source + 1)
+        ? tr("Source") + " " + (item.source + 1)
         : ["tasks", "notes"].includes(mode)
           ? label(item)
-          : r.kind;
+          : tr(r.kind);
     b.querySelector("span").textContent = item.text;
     if (["notes", "tasks", "answers"].includes(mode)) {
       const quote = document.createElement("p");
@@ -186,13 +224,13 @@ function render() {
     list.textContent =
       mode === "answers" && !items.length
         ? current.question
-          ? "No supported answer found."
+          ? tr("No supported answer found.")
           : ""
         : mode === "tasks" && !items.length
-          ? "No tasks extracted yet."
+          ? tr("No tasks extracted yet.")
           : mode === "notes" && !items.length
-            ? "Generate notes with local Ollama."
-            : "No matches. Try the transcript or clear the search.";
+            ? tr("Generate notes with local Ollama.")
+            : tr("No matches. Try the transcript or clear the search.");
 }
 async function busy(message, fn) {
   statusText(message);
@@ -209,10 +247,12 @@ async function busy(message, fn) {
     buttons.forEach((b) => (b.disabled = false));
   }
 }
-const upload = (data) =>
-  busy("Preparing transcript… Keep this page open.", async () =>
-    refresh((await api("", "POST", data)).id),
-  );
+async function upload(data, path = "") {
+  await busy("Preparing transcript…", async () => {
+    await refresh((await api(path, "POST", data)).id);
+  });
+  await showImports();
+}
 el("demo").onclick = () => upload(new URLSearchParams({ demo: "1" }));
 el("add").onclick = () => dialog.showModal();
 el("cancel").onclick = () => dialog.close();
@@ -246,14 +286,14 @@ el("ask").onclick = () =>
   });
 el("remove").onclick = async () => {
   if (
-    confirm("Delete this recording, transcript and notes from the library?")
+    confirm(tr("Delete this recording, transcript and notes from the library?"))
   ) {
     await api("/" + current.id, "DELETE");
     await refresh();
   }
 };
 el("rename").onclick = async () => {
-  const title = prompt("Meeting title", current.title)?.trim();
+  const title = prompt(tr("Meeting title"), current.title)?.trim();
   if (title) {
     const m = await api(
       "/" + current.id,
@@ -267,7 +307,7 @@ el("save").onclick = () => {
   const text = [
     current.title,
     "",
-    "AI notes",
+    tr("AI notes"),
     ...current.notes.map(
       (n) =>
         "[" +
@@ -278,7 +318,7 @@ el("save").onclick = () => {
         n.text,
     ),
     "",
-    "Transcript",
+    tr("Transcript"),
     ...current.rows.map((r) => "[" + clock(r.start) + "] " + r.text),
   ].join("\n");
   const a = document.createElement("a");
@@ -290,4 +330,21 @@ el("save").onclick = () => {
 for (const k of ["high", "all", "notes", "tasks", "answers"]) el(k).onclick = () => view(k);
 el("filter").oninput = library;
 el("query").oninput = render;
+function localize() {
+  translateTemplate();
+  statusText(latestStatus);
+  if (current) {
+    showDate();
+    view(mode, true);
+    if (!el("wave").children.length && el("wave").textContent)
+      el("wave").textContent = tr("Waveform unavailable");
+  }
+  showImports();
+}
+el("language").onclick = () => {
+  chinese = !chinese;
+  localize();
+  try { localStorage.setItem("language", document.documentElement.lang); } catch {}
+};
+localize();
 refresh();

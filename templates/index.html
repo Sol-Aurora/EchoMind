@@ -5,12 +5,18 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>EchoMind · Library</title>
     <link rel="stylesheet" href="/static/ui.css" />
+    <script defer src="/static/language.js"></script>
     <script defer src="/static/ui.js"></script>
   </head>
   <body>
     <aside>
       <h2><span>◖)))</span> EchoMind</h2>
       <button class="primary" id="add">＋ Import recording</button>
+      <section id="pending" hidden>
+        <h4>UNFINISHED IMPORTS</h4>
+        <div id="imports"></div>
+        <small>Audio stays here until imported or discarded.</small>
+      </section>
       <h4>MEETINGS</h4>
       <input
         type="search"
@@ -24,6 +30,7 @@
     <main>
       <header>
         <small>●　Local workspace</small>
+        <button id="language" type="button">中文</button>
         <div id="tools" hidden>
           <button id="rename">Rename</button>
           <button id="save">↓ Export notes</button>

@@ -3,7 +3,7 @@
 | Priority | Work | Acceptance check |
 | --- | --- | --- |
 | 1 | Windows and Compose verification | Import the sample, ask a question, replay a citation and reopen the meeting after restart. Record versions and peak memory. |
-| 2 | Recovery for long jobs | Interrupt a transcription, restart, and retry without duplicating a meeting. Remove temporary audio on cancellation. |
-| 3 | English and Chinese interface | Switch languages without losing playback position. Cover mobile, keyboard navigation, dark mode and error states. |
+| 2 | Recovery for long jobs (implemented for web uploads) | Interrupt a transcription, restart, and retry without duplicating a meeting. Remove temporary audio on cancellation. |
+| 3 | English and Chinese interface (implemented) | Switch languages without losing playback position. Cover mobile, keyboard navigation, dark mode and error states. |
 | 4 | Speaker labels and statistics | Evaluate on consented two-speaker clips. Preserve timestamps, support corrections and flag uncertain turns. |
 | 5 | Release preparation | Review privacy defaults, refresh screenshots and record known limits in release notes after clean-install tests. |

@@ -1,6 +1,8 @@
 """Loopback-only meeting library."""
 
-import json, os, sqlite3, tempfile
+import json, os, sqlite3
+from contextlib import closing, contextmanager
+from uuid import uuid4
 from pathlib import Path
 from io import BytesIO
 from urllib.request import build_opener, ProxyHandler, Request, HTTPRedirectHandler
@@ -19,14 +21,22 @@ app.config.update(
 MODEL = os.getenv("ECHO_LLM", "qwen2.5:1.5b")
 
 
-def query(sql, args=()):
+@contextmanager
+def database():
     path = app.config["DATABASE"]
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute("""CREATE TABLE IF NOT EXISTS meetings(
         id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,
         audio BLOB,mime TEXT,rows TEXT,notes TEXT DEFAULT '[]')""")
+        db.execute("""CREATE TABLE IF NOT EXISTS imports(
+            token TEXT PRIMARY KEY,title TEXT,audio BLOB,mime TEXT)""")
+        yield db
+
+
+def query(sql, args=()):
+    with database() as db:
         return [dict(r) for r in db.execute(sql, args)]
 
 
@@ -64,7 +74,7 @@ def library():
 def create():
     if request.form.get("demo") == "1":
         data = (ROOT / "demo.wav").read_bytes()
-        rows = json.loads((ROOT / "demo.json").read_text())
+        rows = json.loads((ROOT / "demo.json").read_text(encoding="utf8"))
         title, mime = "Weekly release review", "audio/wav"
     else:
         f = request.files.get("audio")
@@ -82,7 +92,14 @@ def create():
             abort(415)
         title = (request.form.get("title", "").strip() or Path(f.filename).stem)[:120]
         data = f.read()
-        return jobs.dispatch(process_audio, title, data, mime, ext)
+        if request.headers.get("Prefer") == "respond-async":
+            token = uuid4().hex
+            query("INSERT INTO imports VALUES(?,?,?,?)", (token, title, data, mime))
+            result = retry_import(token)
+            if result[1] != 202:
+                discard_import(token)
+            return result
+        return process_audio(title, data, mime, lambda _: None)
     return store_audio(title, data, mime, rows)
 
 
@@ -91,33 +108,69 @@ def job_status(token):
     return jobs.status(token)
 
 
-def process_audio(title, data, mime, ext, progress):
-    progress("Loading Whisper")
+@app.get("/meetings/imports")
+def pending_imports():
+    return query("SELECT token,title FROM imports ORDER BY rowid")
+
+
+@app.post("/meetings/imports/<token>")
+def retry_import(token):
+    if not query("SELECT 1 FROM imports WHERE token=?", (token,)):
+        abort(404)
+    return jobs.dispatch(resume_import, token, token=token)
+
+
+@app.delete("/meetings/imports/<token>")
+def discard_import(token):
+    if not query("DELETE FROM imports WHERE token=? RETURNING token", (token,)):
+        abort(404)
+    return "", 204
+
+
+def resume_import(token, progress):
+    rows = query("SELECT title,audio AS data,mime FROM imports WHERE token=?", (token,))
+    if not rows:
+        return {"error": "Import cancelled."}
+    return process_audio(**rows[0], progress=progress, token=token)
+
+
+class Cancelled(Exception):
+    pass
+
+
+def process_audio(title, data, mime, progress, token=None):
+    def report(state):
+        if token and not query("SELECT 1 FROM imports WHERE token=?", (token,)):
+            raise Cancelled
+        progress(state)
+
     try:
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / ("clip" + ext)
-            path.write_bytes(data)
-            rows = transcribe(path, os.getenv("ECHO_ASR", "base"), progress)
+        report("Loading Whisper")
+        rows = transcribe(BytesIO(data), os.getenv("ECHO_ASR", "base"), report)
+    except Cancelled:
+        return {"error": "Import cancelled."}, 409
     except Exception:
         app.logger.exception("Transcription failed")
         return {
             "error": "Cannot transcribe. Check the recording and Whisper model installation."
         }, 422
-    return store_audio(title, data, mime, rows)
+    return store_audio(title, data, mime, rows, token)
 
 
-def store_audio(title, data, mime, rows):
+def store_audio(title, data, mime, rows, token=None):
     try:
         segments = review(rows)
     except ValueError:
         return {"error": "No usable speech detected."}, 422
-    return (
-        query(
-            "INSERT INTO meetings(title,audio,mime,rows) VALUES(?,?,?,?) RETURNING id",
+    with database() as db:
+        # Claim the pending recording and publish it atomically.
+        if token and not db.execute("DELETE FROM imports WHERE token=?", (token,)).rowcount:
+            return {"error": "Import cancelled."}, 409
+        cursor = db.execute(
+            "INSERT INTO meetings(title,audio,mime,rows) VALUES(?,?,?,?)",
             (title, data, mime, json.dumps(segments)),
-        )[0],
-        201,
-    )
+        )
+        return {"id": cursor.lastrowid}, 201
 
 
 @app.get("/meetings/<int:key>")

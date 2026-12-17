@@ -35,7 +35,8 @@ def transcribe(audio, model, progress=lambda _: None):
     from faster_whisper import WhisperModel
 
     engine = WhisperModel(model, device="cpu", compute_type="int8")
-    segments, info = engine.transcribe(str(audio), word_timestamps=True)
+    source = str(audio) if isinstance(audio, Path) else audio
+    segments, info = engine.transcribe(source, word_timestamps=True)
     rows = []
     for s in segments:
         rows.append(dict(text=s.text, start=s.start, end=s.end))

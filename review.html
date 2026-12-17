@@ -24,7 +24,7 @@ const get=s=>document.querySelector(s);
 const player=get('audio'), list=get('article'), search=get('input');
 let stopAt=Infinity,active;
 function tick(){
- if(player.currentTime>=stopAt){player.pause();stopAt=Infinity}
+ if(player.currentTime>=stopAt){player.pause();player.currentTime=stopAt;stopAt=Infinity}
  if(!player.paused && isFinite(stopAt))requestAnimationFrame(tick);
 }
 player.onplay=tick;

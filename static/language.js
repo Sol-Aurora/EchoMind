@@ -1,0 +1,94 @@
+const zh = new Map(Object.entries({
+  "＋ Import recording": "＋ 导入录音",
+  "UNFINISHED IMPORTS": "未完成的导入",
+  "Audio stays here until imported or discarded.": "录音将保存在本机，直到导入成功或被丢弃。",
+  "Retry / track": "重试 / 查看进度",
+  "Discard": "丢弃",
+  "Cancel this import and discard its local recording?": "取消导入并丢弃这份本地录音？",
+  "MEETINGS": "会议列表",
+  "Find a meeting": "搜索会议",
+  "▷ Load sample meeting": "▷ 加载示例会议",
+  "● Local workspace": "● 本地工作区",
+  "Rename": "重命名",
+  "↓ Export notes": "↓ 导出笔记",
+  "Delete": "删除",
+  "From audio to evidence.": "从会议结论，回听原话。",
+  "Import a recording or load the 12-second sample. Select any note to hear its source.": "导入录音或加载 12 秒示例，点击笔记即可回听对应原音。",
+  "Highlights": "重点",
+  "Transcript": "转写全文",
+  "AI notes": "AI 笔记",
+  "Tasks": "待办",
+  "Ask": "问答",
+  "Question": "问题",
+  "Ask about this meeting": "就这场会议提问",
+  "Ask AI": "提问",
+  "Search this view": "搜索当前内容",
+  "✧ Generate AI notes": "✧ 生成 AI 笔记",
+  "Import recording": "导入录音",
+  "Meeting title": "会议标题",
+  "Use filename": "默认使用文件名",
+  "Recording · up to 63 MB": "录音文件 · 最大 63 MB",
+  "Whisper runs locally. The first run may download model weights.": "Whisper 在本机运行，首次使用可能需要下载模型。",
+  "Cancel": "取消",
+  "Transcribe": "开始转写",
+  "Generate AI notes to extract tasks. Verify owners and dates against the recording.": "生成 AI 笔记后可查看待办，请回听核对负责人和日期。",
+  "Ask a question to find supporting clips.": "输入问题，查找相关录音片段。",
+  "Rule-based suggestions · Select a quote to play it.": "根据关键词筛选，点击片段即可回听。",
+  "Select a segment to hear the original audio.": "点击片段回听原音。",
+  "AI notes may contain mistakes. Select a note to check its source.": "AI 笔记可能有误，点击笔记回听核对。",
+  "Task": "待办", "Decision": "决策", "Action": "行动项", "Context": "背景",
+  "Note": "笔记", "Source": "来源", "Unassigned": "未指定负责人", "No deadline": "未指定截止日期",
+  "No supported answer found.": "未找到有录音依据的回答。",
+  "No tasks extracted yet.": "尚未提取到待办。",
+  "Generate notes with local Ollama.": "使用本地 Ollama 生成笔记。",
+  "No matches. Try the transcript or clear the search.": "没有匹配内容，请查看全文或清空搜索。",
+  "Delete this recording, transcript and notes from the library?": "删除这场会议的录音、转写和笔记？",
+  "Waveform unavailable": "无法加载波形",
+  "Preparing transcript…": "正在准备转写…",
+  "Summarizing with local Ollama…": "正在用本地 Ollama 生成笔记…",
+  "Looking for evidence…": "正在查找原文…",
+  "Enter a question first.": "请先输入问题。",
+  "Queued": "排队中", "Loading Whisper": "正在加载 Whisper",
+  "Import cancelled.": "已取消导入。",
+  "Recording too large": "录音文件过大",
+  "Unsupported file format": "不支持此文件格式",
+  "Queue full. Try again shortly.": "队列已满，请稍后重试。",
+  "Task interrupted. Check the meeting and retry.": "任务中断，请检查会议并重试。",
+  "Failed to fetch": "无法连接本地服务，请检查服务并刷新页面。",
+  "No usable speech detected.": "没有检测到有效语音。",
+  "Cannot transcribe. Check the recording and Whisper model installation.": "无法转写，请检查录音和 Whisper 模型安装。",
+  "No supported notes returned. Review the transcript.": "未生成有依据的笔记，请查看转写全文。"
+}));
+
+let chinese = false;
+try { chinese = localStorage.getItem("language") === "zh-CN"; } catch {}
+
+function tr(text) {
+  if (!chinese) return text;
+  return zh.get(text) ?? text
+    .replace(/^Reading transcript · /, "正在分析转写 · ")
+    .replace(/^Transcribing · /, "正在转写 · ")
+    .replace(/^Request failed /, "请求失败 ")
+    .replace(/^Check local Ollama and run (.+), then retry\.$/, "请检查本地 Ollama，运行 $1 后重试。");
+}
+
+// Capture only initial template strings. User content is never translated.
+const bindings = [];
+const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+while (walker.nextNode()) {
+  const node = walker.currentNode;
+  const original = node.data.trim().replace(/\s+/g, " ");
+  if (zh.has(original)) bindings.push(() => { node.data = tr(original); });
+}
+for (const input of document.querySelectorAll("input")) {
+  for (const key of ["placeholder", "aria-label"]) {
+    const original = input.getAttribute(key);
+    if (original) bindings.push(() => input.setAttribute(key, tr(original)));
+  }
+}
+function translateTemplate() {
+  document.documentElement.lang = chinese ? "zh-CN" : "en";
+  document.title = chinese ? "EchoMind · 会议库" : "EchoMind · Library";
+  document.getElementById("language").textContent = chinese ? "English" : "中文";
+  bindings.forEach((apply) => apply());
+}
