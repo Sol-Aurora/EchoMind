@@ -1,5 +1,25 @@
 const zh = new Map(Object.entries({
-  "＋ Import recording": "＋ 导入录音",
+  "Meetings": "会议列表",
+  "Stored on this device": "保存在本机",
+  "Meeting library": "会议库",
+  "Switch theme": "切换主题",
+  "Meeting options": "会议选项",
+  "Export notes": "导出笔记",
+  "Generate AI notes": "生成 AI 笔记",
+  "Try the sample": "体验示例",
+  "Load sample meeting": "加载示例会议",
+  "Drop audio here · WAV, MP3, M4A, OGG, WebM": "拖放音频到此处 · WAV、MP3、M4A、OGG、WebM",
+  "No meetings found": "没有匹配的会议",
+  "Playback position": "播放位置",
+  "Playback speed": "播放速度",
+  "Back 5 seconds": "后退 5 秒",
+  "Forward 5 seconds": "前进 5 秒",
+  "Mute": "静音", "Unmute": "取消静音",
+  "Play": "播放", "Pause": "暂停",
+  "Audio unavailable": "无法播放音频，请检查文件格式。",
+  "Choose a file": "选择文件",
+  "Choose one recording": "请一次选择一份录音。",
+  "Empty file": "该文件为空，请重新选择。",
   "UNFINISHED IMPORTS": "未完成的导入",
   "Audio stays here until imported or discarded.": "录音将保存在本机，直到导入成功或被丢弃。",
   "Retry / track": "重试 / 查看进度",
@@ -7,10 +27,7 @@ const zh = new Map(Object.entries({
   "Cancel this import and discard its local recording?": "取消导入并丢弃这份本地录音？",
   "MEETINGS": "会议列表",
   "Find a meeting": "搜索会议",
-  "▷ Load sample meeting": "▷ 加载示例会议",
-  "● Local workspace": "● 本地工作区",
   "Rename": "重命名",
-  "↓ Export notes": "↓ 导出笔记",
   "Delete": "删除",
   "From audio to evidence.": "从会议结论，回听原话。",
   "Import a recording or load the 12-second sample. Select any note to hear its source.": "导入录音或加载 12 秒示例，点击笔记即可回听对应原音。",
@@ -23,7 +40,6 @@ const zh = new Map(Object.entries({
   "Ask about this meeting": "就这场会议提问",
   "Ask AI": "提问",
   "Search this view": "搜索当前内容",
-  "✧ Generate AI notes": "✧ 生成 AI 笔记",
   "Import recording": "导入录音",
   "Meeting title": "会议标题",
   "Use filename": "默认使用文件名",
@@ -80,10 +96,13 @@ while (walker.nextNode()) {
   const original = node.data.trim().replace(/\s+/g, " ");
   if (zh.has(original)) bindings.push(() => { node.data = tr(original); });
 }
-for (const input of document.querySelectorAll("input")) {
+for (const input of document.querySelectorAll("input,button,summary")) {
   for (const key of ["placeholder", "aria-label"]) {
     const original = input.getAttribute(key);
-    if (original) bindings.push(() => input.setAttribute(key, tr(original)));
+    if (original) bindings.push(() => {
+      input.setAttribute(key, tr(original));
+      if (key === "aria-label" && input.tagName !== "INPUT") input.title = tr(original);
+    });
   }
 }
 function translateTemplate() {

@@ -1,6 +1,6 @@
 # Architecture
 
-The browser loads templates/index.html and static/ui.js. Flask in app.py owns the meeting API and SQLite storage. The native server listens on loopback port 5050. This single-user app has no authentication. Keep it off public networks.
+The browser loads templates/index.html and three local scripts. static/language.js binds interface translations, static/player.js manages playback controls and static/ui.js coordinates the library. Flask in app.py owns the meeting API and SQLite storage. The native server listens on loopback port 5050. This single-user app has no authentication. Keep it off public networks.
 
 1. Import accepts multipart audio within a 64 MiB request limit. The server reads the upload into memory and uses an in-memory byte stream for faster-whisper CPU int8 transcription in echo.py. The demo bypasses this step.
 2. SQLite stores the audio blob, MIME type, transcript rows and AI notes in instance/library.db. Audio requests support byte ranges. The browser decodes audio separately for the waveform, so long recordings can require substantial memory.

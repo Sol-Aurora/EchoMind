@@ -60,11 +60,33 @@ class Library(TestCase):
             b = p.chromium.launch(executable_path=os.getenv("CHROME"))
             page = b.new_page(viewport={"width": 1200, "height": 820})
             page.set_default_timeout(10000)
+            page.emulate_media(reduced_motion="reduce", color_scheme="light")
             page.goto("http://127.0.0.1:" + str(server.server_port))
-            page.click("#demo")
+            page.wait_for_selector("#empty")
+            if capture_dir := os.getenv("CAPTURE_DIR"):
+                page.screenshot(path=Path(capture_dir) / "welcome.png")
+            page.click("#start")
+            page.set_input_files("input[type=file]", {"name":"invalid.txt","mimeType":"text/plain","buffer":b"x"})
+            page.click("#submit")
+            self.assertTrue(page.is_visible("#fileError"))
+            page.click("#cancel")
+            page.click("#try")
             page.wait_for_selector("#wave i")
             if os.getenv("CAPTURE"):
                 page.screenshot(path="library.png")
+            page.click("#play")
+            page.wait_for_function("!audio.paused")
+            page.click("#forward")
+            page.click("#play")
+            self.assertGreaterEqual(page.evaluate("audio.currentTime"), 5)
+            page.click("#back")
+            page.click("#speed")
+            self.assertEqual(page.evaluate("audio.playbackRate"), 1.25)
+            page.click("#mute")
+            self.assertTrue(page.evaluate("audio.muted"))
+            page.focus("#seek")
+            page.keyboard.press("Home")
+            self.assertEqual(page.evaluate("audio.currentTime"), 0)
             page.locator("#cards button").first.click()
             page.wait_for_function("audio.currentTime>=4 && !audio.paused")
             with patch(
@@ -89,9 +111,37 @@ class Library(TestCase):
             self.assertEqual(page.inner_text("#all"), "转写全文")
             self.assertEqual(page.input_value("#query"), "Fri")
             self.assertAlmostEqual(page.evaluate("audio.currentTime"), 5, places=1)
-            page.emulate_media(color_scheme="dark")
+            page.click("#theme")
+            page.click("#high")
             page.set_viewport_size({"width": 375, "height": 800})
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=375"))
+            if capture_dir:
+                page.screenshot(path=Path(capture_dir) / "mobile.png", full_page=True)
+            for width in [320, 360, 390, 768, 1024]:
+                page.set_viewport_size({"width": width, "height": 800})
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
+            page.set_viewport_size({"width": 375, "height": 800})
+            page.click("#menu")
+            page.fill("#filter", "missing")
+            self.assertEqual(page.inner_text("#library"), "没有匹配的会议")
+            page.keyboard.press("Escape")
+            self.assertFalse(page.is_visible("#shelf"))
+            page.reload()
+            page.wait_for_selector("#wave i")
+            self.assertEqual(page.get_attribute("html", "lang"), "zh-CN")
+            self.assertEqual(page.get_attribute("html", "data-theme"), "dark")
+            with patch("app.transcribe", return_value=[
+                dict(start=0, end=3, text="<b>literal</b>")
+            ]):
+                page.evaluate("""() => {
+                    const dataTransfer = new DataTransfer();
+                    dataTransfer.items.add(new File(["audio"], "test.wav"));
+                    document.dispatchEvent(new DragEvent("drop", {dataTransfer}));
+                }""")
+                self.assertEqual(page.inner_text("#fileName"), "test.wav")
+                page.click("#submit")
+                page.get_by_text("<b>literal</b>", exact=True).wait_for()
+                self.assertEqual(page.get_attribute("#all", "aria-pressed"), "true")
             b.close()
 
     def test_upload(self):

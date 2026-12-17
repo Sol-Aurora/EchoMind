@@ -19,7 +19,11 @@ Visit [127.0.0.1:5050](http://127.0.0.1:5050) and choose **Load sample meeting**
 
 Use **中文** or **English** in the header to switch languages without resetting playback or search. This changes the interface and export labels. Transcript text stays in its original language.
 
-Search meetings by title or filter the current view by text. Rename or delete a meeting in the toolbar. **Export notes** saves the transcript and generated notes with timestamps as plain text.
+Drag a recording onto the page to review its filename and title before transcription. On small screens, open **Meetings** for the library and unfinished imports.
+
+Drag along the waveform to seek or focus it and use the arrow keys. The curved arrows jump five seconds. Select the speed to cycle through 1×, 1.25×, 1.5×, 2× and 0.75×. Select a quote to play just that clip. Use the moon or sun button to change the theme.
+
+Search meetings by title or filter the current view by text. Open **…** to rename or delete a meeting. **Export notes** saves the transcript and generated notes with timestamps as plain text.
 
 ## Optional AI notes
 

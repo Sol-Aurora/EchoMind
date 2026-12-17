@@ -81,11 +81,19 @@ function library() {
     if (!m.title.toLowerCase().includes(el("filter").value.toLowerCase()))
       continue;
     const b = document.createElement("button");
-    b.textContent = m.title;
+    const name = document.createElement("span");
+    name.textContent = m.title;
+    b.title = m.title;
+    b.append(icon("wave"), name);
     b.setAttribute("aria-pressed", m.id === current?.id);
-    b.onclick = () => select(m.id);
+    b.onclick = () => {
+      toggleShelf(false);
+      if (m.id !== current?.id) select(m.id);
+    };
     list.append(b);
   }
+  if (meetings.length && !list.children.length)
+    list.textContent = tr("No meetings found");
 }
 async function refresh(id) {
   meetings = await api();
@@ -97,6 +105,8 @@ async function select(id) {
   const m = id ? await api("/" + id) : null;
   if (v !== revision) return;
   current = m;
+  window.scrollTo(0, 0);
+  el("more").open = false;
   el("question").value = "";
   library();
   audio.pause();
@@ -111,13 +121,16 @@ async function select(id) {
   el("title").textContent = m.title;
   showDate();
   audio.src = "/meetings/" + id + "/audio";
+  audio.load();
   el("wave").replaceChildren();
   drawWave(audio.src, v);
-  view(m.notes.length ? "notes" : "high");
+  view(m.notes.length ? "notes" :
+    m.rows.some((row) => row.kind !== "Context") ? "high" : "all");
 }
 async function drawWave(url, v) {
   try {
     const data = await (await fetch(url)).arrayBuffer();
+    if (v !== revision) return;
     const buffer = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(
       data,
     );
@@ -135,29 +148,36 @@ async function drawWave(url, v) {
       bar.style.height = Math.min(100, 5 + 115 * Math.sqrt(peak)) + "%";
       el("wave").append(bar);
     }
+    syncPlayer();
   } catch {
     if (v === revision) el("wave").textContent = tr("Waveform unavailable");
   }
 }
+let frame;
 function tick() {
+  cancelAnimationFrame(frame);
   if (audio.currentTime >= end) {
     audio.pause();
     audio.currentTime = end;
     end = Infinity;
   }
-  if (!audio.paused && isFinite(end)) requestAnimationFrame(tick);
+  if (!audio.paused && isFinite(end)) frame = requestAnimationFrame(tick);
 }
 audio.onplay = tick;
 audio.onended = () => (end = Infinity);
 function showDate() {
   const date = new Date(current.created.replace(" ", "T") + "Z");
-  el("date").textContent = chinese
-    ? `添加于 ${date.toLocaleString("zh-CN")} · ${current.rows.length} 个片段`
-    : `Added ${date.toLocaleString("en-US")} · ${current.rows.length} segments`;
+  el("date").textContent = date.toLocaleDateString(chinese ? "zh-CN" : "en-US", {
+    month: "short", day: "numeric", year: "numeric",
+  });
+  el("segments").textContent = current.rows.length +
+    (chinese ? " 个片段" : current.rows.length === 1 ? " segment" : " segments");
 }
 function view(next, keepSearch = false) {
   mode = next;
   el("qa").hidden = mode !== "answers";
+  el("generate").hidden = mode === "answers";
+  if (mode === "answers" && !keepSearch) el("question").focus();
   if (!keepSearch) el("query").value = "";
   for (const k of ["all", "high", "notes", "tasks", "answers"])
     el(k).setAttribute("aria-pressed", k === mode);
@@ -196,7 +216,11 @@ function render() {
       continue;
     const b = document.createElement("button");
     b.innerHTML = "<time></time><div><b></b><span></span></div>";
-    b.querySelector("time").textContent = "▶ " + clock(r.start);
+    b.dataset.from = r.start;
+    b.dataset.to = r.end;
+    const kind = item.kind || r.kind;
+    if (["Task", "Action", "Decision"].includes(kind)) b.classList.add(kind);
+    b.querySelector("time").append(icon("play"), clock(r.start));
     b.querySelector("b").textContent =
       mode === "answers"
         ? tr("Source") + " " + (item.source + 1)
@@ -210,16 +234,18 @@ function render() {
       b.querySelector("div").append(quote);
     }
     b.onclick = () => {
-      list
-        .querySelector("[aria-pressed=true]")
-        ?.setAttribute("aria-pressed", false);
-      b.setAttribute("aria-pressed", true);
+      if (b.classList.contains("playing")) {
+        audio.pause();
+        return;
+      }
       end = r.end;
       audio.currentTime = r.start;
       audio.play();
+      tick();
     };
     list.append(b);
   }
+  syncPlayer();
   if (!list.children.length)
     list.textContent =
       mode === "answers" && !items.length
@@ -234,7 +260,7 @@ function render() {
 }
 async function busy(message, fn) {
   statusText(message);
-  const buttons = ["ask", "generate", "demo", "add", "remove", "rename"].map(
+  const buttons = ["ask", "generate", "demo", "add", "remove", "rename", "try", "start", "submit"].map(
     el,
   );
   buttons.forEach((b) => (b.disabled = true));
@@ -249,15 +275,23 @@ async function busy(message, fn) {
 }
 async function upload(data, path = "") {
   await busy("Preparing transcript…", async () => {
+    toggleShelf(false);
     await refresh((await api(path, "POST", data)).id);
   });
   await showImports();
 }
 el("demo").onclick = () => upload(new URLSearchParams({ demo: "1" }));
-el("add").onclick = () => dialog.showModal();
+el("try").onclick = () => el("demo").click();
+el("start").onclick = () => el("add").click();
+el("add").onclick = () => {
+  $("form").reset();
+  updateFile();
+  dialog.showModal();
+};
 el("cancel").onclick = () => dialog.close();
 $("form").onsubmit = (e) => {
   e.preventDefault();
+  if (!updateFile() || el("add").disabled) return;
   dialog.close();
   upload(new FormData(e.target));
   e.target.reset();
@@ -300,7 +334,11 @@ el("rename").onclick = async () => {
       "PATCH",
       new URLSearchParams({ title }),
     );
-    await refresh(m.id);
+    if (m.id === current?.id) {
+      current.title = el("title").textContent = m.title;
+      meetings.find((row) => row.id === m.id).title = m.title;
+      library();
+    }
   }
 };
 el("save").onclick = () => {
@@ -332,6 +370,9 @@ el("filter").oninput = library;
 el("query").oninput = render;
 function localize() {
   translateTemplate();
+  updateFile();
+  library();
+  syncPlayer();
   statusText(latestStatus);
   if (current) {
     showDate();
@@ -346,5 +387,69 @@ el("language").onclick = () => {
   localize();
   try { localStorage.setItem("language", document.documentElement.lang); } catch {}
 };
+function toggleShelf(open) {
+  el("side").classList.toggle("open", open);
+  el("menu").setAttribute("aria-expanded", open);
+}
+el("menu").onclick = () => toggleShelf(!el("side").classList.contains("open"));
+el("question").onkeydown = (event) => {
+  if (event.key === "Enter" && !event.isComposing) el("ask").click();
+};
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("summary")) el("more").open = false;
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !dialog.open) {
+    el("more").open = false;
+    toggleShelf(false);
+  }
+});
+
+const fileInput = $('input[type="file"]');
+function updateFile() {
+  const file = fileInput.files[0];
+  el("fileName").textContent = file?.name || tr("Choose a file");
+  const error = !file ? "" : !/\.(wav|m4a|ogg|mp3|webm)$/i.test(file.name)
+    ? "Unsupported file format" : file.size > 63 * 1024 * 1024
+      ? "Recording too large" : !file.size ? "Empty file" : "";
+  el("fileError").textContent = tr(error);
+  return !!file && !error;
+}
+fileInput.onchange = updateFile;
+document.ondragover = (event) => {
+  if (!event.dataTransfer.types.includes("Files")) return;
+  event.preventDefault();
+  document.body.classList.add("dragging");
+};
+document.ondragleave = (event) => {
+  if (!event.relatedTarget) document.body.classList.remove("dragging");
+};
+document.ondrop = (event) => {
+  event.preventDefault();
+  document.body.classList.remove("dragging");
+  if (el("add").disabled || !event.dataTransfer.files.length) return;
+  if (!dialog.open) el("add").click();
+  if (event.dataTransfer.files.length !== 1) {
+    fileInput.value = "";
+    updateFile();
+    el("fileError").textContent = tr("Choose one recording");
+    return;
+  }
+  fileInput.files = event.dataTransfer.files;
+  updateFile();
+};
+
+// Decorative curves on the welcome screen are separate from the audio waveform.
+const art = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+art.setAttribute("viewBox", "0 0 720 180");
+for (let i = 0; i < 34; i++) {
+  const curve = document.createElementNS(art.namespaceURI, "path");
+  curve.setAttribute("d", `M0 90 C130 90 140 ${5+i*5} 230 ${55+i*2}
+    S340 ${195-i*6} 440 ${90-i} S565 ${185-i*5} 720 90`);
+  curve.setAttribute("opacity", 0.24 + i / 80);
+  art.append(curve);
+}
+$(".art").append(art);
+setupPlayer();
 localize();
 refresh();
