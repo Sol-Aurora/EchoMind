@@ -48,8 +48,17 @@
         <nav>
           <button id="high">Highlights</button
           ><button id="all">Transcript</button
-          ><button id="notes">AI notes</button>
+          ><button id="notes">AI notes</button> <button id="tasks">Tasks</button
+          ><button id="answers">Ask</button>
         </nav>
+        <div id="qa" hidden>
+          <input
+            maxlength="300"
+            aria-label="Question"
+            id="question"
+            placeholder="Ask about this meeting"
+          /><button id="ask">Ask AI</button>
+        </div>
         <div class="bar">
           <input
             type="search"

@@ -75,6 +75,13 @@ class Library(TestCase):
             page.reload()
             page.click("#notes")
             page.get_by_text("Friday release").wait_for()
+            with patch("app.infer", return_value=[dict(source=1, text="On Friday")]):
+                page.click("#answers")
+                page.fill("#question", "When?")
+                page.click("#ask")
+                page.get_by_text("On Friday", exact=True).wait_for()
+                page.locator("#cards button").first.click()
+                page.wait_for_function("audio.currentTime>=4 && !audio.paused")
             page.set_viewport_size({"width": 375, "height": 800})
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=375"))
             b.close()
@@ -91,3 +98,52 @@ class Library(TestCase):
                 )
         self.assertEqual(r.status_code, 201)
         self.assertEqual(self.c.get("/meetings/1").json["rows"][0]["kind"], "Decision")
+
+    def test_sources(self):
+        from app import validate_notes
+
+        batch = {1: "Alice will send notes by Friday."}
+        notes = [
+            dict(source=1, text="Send notes", kind="Task", owner="Bob", due="June"),
+            dict(source=0, text="Other"),
+            dict(source=True, text="Wrong"),
+            dict(source=1, text="1"),
+        ]
+        valid = validate_notes(notes, batch, "")
+        self.assertEqual(len(valid), 1)
+        self.assertEqual((valid[0]["owner"], valid[0]["due"]), ("Alice", "Friday"))
+        self.assertEqual(
+            validate_notes(
+                [dict(source=1, text="No information available")], batch, "Budget?"
+            ),
+            [],
+        )
+
+    def test_async(self):
+        from threading import Event
+        import time
+
+        self.c.post("/meetings", data={"demo": "1"}, headers=self.h)
+        done = Event()
+
+        def answer(batch, question):
+            done.wait(3)
+            return [dict(source=1, text="Friday")]
+
+        with patch("app.infer", side_effect=answer):
+            response = self.c.post(
+                "/meetings/1/ask",
+                headers={**self.h, "Prefer": "respond-async"},
+                data={"question": "When?"},
+            )
+            self.assertEqual(response.status_code, 202)
+            path = "/meetings/jobs/" + response.json["job"]
+            self.assertNotIn("result", self.c.get(path).json)
+            self.assertEqual(len(self.c.get("/meetings").json), 1)
+            done.set()
+            for _ in range(100):
+                job = self.c.get(path).json
+                if "result" in job:
+                    break
+                time.sleep(0.02)
+            self.assertEqual(job["result"]["answers"][0]["text"], "Friday")

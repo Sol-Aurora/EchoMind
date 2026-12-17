@@ -27,7 +27,26 @@ ollama pull qwen2.5:1.5b
 
 Choose **Generate AI notes**. EchoMind submits transcript chunks to the Ollama API on 127.0.0.1:11434. Use a local model only. Set `ECHO_LLM` to another installed model with structured output support if needed. Each note shows its cited transcript segment. A valid segment number does not guarantee the quote supports the claim. Check the audio, especially names and dates.
 
-**Highlights** uses phrase rules and works without Ollama. AI notes are generated in batches of about 2,200 characters, so long meetings may have repeated points. The app waits for inference to finish. Start with a short WAV file under 63 MB.
+**Highlights** uses phrase rules and works without Ollama. AI notes are generated in batches of about 2,200 characters, so long meetings may have repeated points. Keep the tab open to see progress. You can browse other meetings while waiting. Start with a short WAV file under 63 MB.
+
+## Ask a meeting and review tasks
+
+Open **Ask**, enter “When is the launch?” on the sample, and choose **Ask AI**. Each answer links to the model’s suggested source. Answers are temporary and clear when you switch meetings. Long transcripts may return several answers, one per batch. Models can miss evidence or cite unrelated segments.
+
+Choose **Generate AI notes** and open **Tasks** to review commitments, owners and deadlines. Regenerate older notes to populate these fields. Missing details are marked Unassigned or No deadline. Dates stay in the original wording. Check the recording before relying on any assignment. Export includes these fields.
+
+The web client requests asynchronous inference. One in-process worker processes up to four outstanding jobs in order. Progress reflects segment timestamps or batches processed. Restarting the service drops unfinished jobs. Results remain available to the polling client for ten minutes. Run a single server process.
+
+## Docker Compose
+
+From the repository root with Docker Compose v2 installed, run
+
+```sh
+docker compose up -d --build
+docker compose exec ollama ollama pull qwen2.5:1.5b
+```
+
+Open [the library](http://127.0.0.1:5050). The Ollama service shares the web container’s network namespace. Only the web port is published on the host loopback address. For transcription without AI notes, use `docker compose up -d --build web` alone. Run `docker compose down` to stop the services while retaining the named volumes. Docker and native installations use separate libraries.
 
 ## Data and limits
 

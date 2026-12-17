@@ -220,3 +220,55 @@ dialog::backdrop {
     padding: 12px 8px;
   }
 }
+#qa:not([hidden]) {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+#question {
+  flex: 1;
+  min-width: 0;
+}
+#status:not(:empty) {
+  background: #e4f1ea;
+  color: #155345;
+  padding: 12px;
+  border-radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+  }
+  body,
+  dialog {
+    background: #101c21;
+    color: #edf6f2;
+  }
+  aside {
+    background: #14252b;
+    border-color: #345;
+  }
+  p,
+  h4,
+  small,
+  time,
+  b,
+  h2 span {
+    color: #9cdaca;
+  }
+  button,
+  input {
+    background: #20353b;
+    border-color: #35515a;
+    color: #eef9fa;
+  }
+  button:hover,
+  button[aria-pressed="true"],
+  nav button[aria-pressed="true"] {
+    color: #aeffe7;
+    background: #215447;
+  }
+  nav {
+    border-color: #35515a;
+  }
+}

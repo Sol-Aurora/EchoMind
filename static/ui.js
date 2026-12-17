@@ -14,7 +14,7 @@ async function api(path = "", method = "GET", body) {
   const r = await fetch("/meetings" + path, {
     method,
     body,
-    headers: { "X-Echo": "1" },
+    headers: { "X-Echo": "1", Prefer: "respond-async" },
   });
   if (r.status === 204) return;
   const data = await r.json().catch(() => null);
@@ -26,6 +26,17 @@ async function api(path = "", method = "GET", body) {
         ] ||
         "Request failed (" + r.status + ")",
     );
+  if (data?.job) {
+    for (;;) {
+      const job = await api("/jobs/" + data.job);
+      if (job.result) {
+        if (job.result.error) throw Error(job.result.error);
+        return job.result;
+      }
+      statusText(job.state);
+      await new Promise((resolve) => setTimeout(resolve, 550));
+    }
+  }
   return data;
 }
 window.onunhandledrejection = (e) => statusText(e.reason.message);
@@ -52,6 +63,7 @@ async function select(id) {
   const m = id ? await api("/" + id) : null;
   if (v !== revision) return;
   current = m;
+  el("question").value = "";
   library();
   audio.pause();
   end = Infinity;
@@ -109,23 +121,36 @@ audio.onplay = tick;
 audio.onended = () => (end = Infinity);
 function view(next) {
   mode = next;
+  el("qa").hidden = mode !== "answers";
   el("query").value = "";
-  for (const k of ["all", "high", "notes"])
+  for (const k of ["all", "high", "notes", "tasks", "answers"])
     el(k).setAttribute("aria-pressed", k === mode);
   el("hint").textContent = {
+    tasks:
+      "Generate AI notes to extract tasks. Verify owners and dates against the recording.",
+    answers: current.question || "Ask a question to find supporting clips.",
     high: "Rule-based suggestions · Select a quote to play it.",
     all: "Select a segment to hear the original audio.",
     notes: "AI notes may contain mistakes. Select a note to check its source.",
   }[mode];
   render();
 }
+function label(n) {
+  return n.kind === "Task"
+    ? "Task · " + (n.owner || "Unassigned") + " · " + (n.due || "No deadline")
+    : n.kind || "Note";
+}
 function render() {
   const list = el("cards");
   list.replaceChildren();
   const items =
-    mode === "notes"
-      ? current.notes
-      : current.rows.map((r, i) => ({ source: i, text: r.text }));
+    mode === "answers"
+      ? current.answers || []
+      : mode === "tasks"
+        ? current.notes.filter((n) => n.kind === "Task")
+        : mode === "notes"
+          ? current.notes
+          : current.rows.map((r, i) => ({ source: i, text: r.text }));
   for (const item of items) {
     const r = current.rows[item.source];
     if (mode === "high" && r.kind === "Context") continue;
@@ -135,9 +160,13 @@ function render() {
     b.innerHTML = "<time></time><div><b></b><span></span></div>";
     b.querySelector("time").textContent = "▶ " + clock(r.start);
     b.querySelector("b").textContent =
-      mode === "notes" ? "Source " + (item.source + 1) : r.kind;
+      mode === "answers"
+        ? "Source " + (item.source + 1)
+        : ["tasks", "notes"].includes(mode)
+          ? label(item)
+          : r.kind;
     b.querySelector("span").textContent = item.text;
-    if (mode === "notes") {
+    if (["notes", "tasks", "answers"].includes(mode)) {
       const quote = document.createElement("p");
       quote.textContent = "“" + r.text + "”";
       b.querySelector("div").append(quote);
@@ -155,13 +184,21 @@ function render() {
   }
   if (!list.children.length)
     list.textContent =
-      mode === "notes" && !items.length
-        ? "Generate notes with local Ollama."
-        : "No matches. Try the transcript or clear the search.";
+      mode === "answers" && !items.length
+        ? current.question
+          ? "No supported answer found."
+          : ""
+        : mode === "tasks" && !items.length
+          ? "No tasks extracted yet."
+          : mode === "notes" && !items.length
+            ? "Generate notes with local Ollama."
+            : "No matches. Try the transcript or clear the search.";
 }
 async function busy(message, fn) {
   statusText(message);
-  const buttons = ["generate", "demo", "add", "remove", "rename"].map(el);
+  const buttons = ["ask", "generate", "demo", "add", "remove", "rename"].map(
+    el,
+  );
   buttons.forEach((b) => (b.disabled = true));
   try {
     await fn();
@@ -189,8 +226,22 @@ el("generate").onclick = () =>
   busy("Summarizing with local Ollama…", async () => {
     const result = await api("/" + current.id + "/summary", "POST");
     if (current?.id === result.id) {
-      current = result;
+      current.notes = result.notes;
       view("notes");
+    }
+  });
+el("ask").onclick = () =>
+  busy("Looking for evidence…", async () => {
+    const question = el("question").value.trim();
+    if (!question) throw Error("Enter a question first.");
+    const result = await api(
+      "/" + current.id + "/ask",
+      "POST",
+      new URLSearchParams({ question }),
+    );
+    if (result.id === current?.id) {
+      Object.assign(current, result);
+      view("answers");
     }
   });
 el("remove").onclick = async () => {
@@ -218,7 +269,13 @@ el("save").onclick = () => {
     "",
     "AI notes",
     ...current.notes.map(
-      (n) => "[" + clock(current.rows[n.source].start) + "] " + n.text,
+      (n) =>
+        "[" +
+        clock(current.rows[n.source].start) +
+        "] " +
+        label(n) +
+        " — " +
+        n.text,
     ),
     "",
     "Transcript",
@@ -230,7 +287,7 @@ el("save").onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
-for (const k of ["high", "all", "notes"]) el(k).onclick = () => view(k);
+for (const k of ["high", "all", "notes", "tasks", "answers"]) el(k).onclick = () => view(k);
 el("filter").oninput = library;
 el("query").oninput = render;
 refresh();

@@ -1,0 +1,8 @@
+*
+!requirements.txt
+!app.py
+!jobs.py
+!echo.py
+!demo.*
+!static/
+!templates/

@@ -1,0 +1,23 @@
+services:
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:5050:5050"
+    volumes:
+      - meetings:/app/instance
+      - models:/home/echo/.cache
+    environment:
+      ECHO_ASR: ${ECHO_ASR:-base}
+      ECHO_LLM: ${ECHO_LLM:-qwen2.5:1.5b}
+  ollama:
+    image: ollama/ollama:latest
+    network_mode: service:web
+    environment:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - weights:/root/.ollama
+volumes:
+  meetings:
+  models:
+  weights:
