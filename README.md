@@ -1,5 +1,7 @@
 # EchoMind
 
+[Windows setup and project handoff](HANDOFF.md) · [Architecture](ARCHITECTURE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+
 Review a meeting by ear. Search the transcript, generate notes locally and select a note to hear the supporting audio.
 
 ![Meeting library with a waveform and two playable excerpts](library.png)
