@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+/*.html
+!review.html
+/*.wav
+!demo.wav

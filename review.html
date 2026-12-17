@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EchoMind · Meeting review</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f6f5;color:#132d30;font:16px/1.55 system-ui;margin:4vh auto;padding:0 5%;max-width:990px}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{font-weight:750;font-size:22px}small{font:13px monospace;color:#277264}
+section{background:linear-gradient(115deg,#102c34,#166459);border-radius:22px;color:white;padding:28px;margin:24px 0}
+h1{font-size:clamp(28px,5vw,44px);letter-spacing:-.05em;margin:0}
+p{color:#b8e7d8;margin:5px 0 20px}audio{width:100%;display:block}
+button,input{font:inherit;border:1px solid #dbe4e1;background:white;border-radius:12px;padding:10px 14px;color:inherit;max-width:100%}
+button{cursor:pointer}button:hover,button[aria-pressed=true]{background:#d1f7ea;border-color:#56af96}
+article button{width:100%;text-align:left;margin-top:12px;padding:20px;display:grid;grid-template-columns:90px 1fr;align-items:center}
+b{display:block;font-size:13px;color:#227567;margin-bottom:4px}time{font:14px monospace;color:#42626a}
+</style>
+<header>◖))) &nbsp; EchoMind <small>LOCAL AUDIO</small></header>
+<section><h1>Meeting review</h1><p id="counts"></p><audio controls src="@AUDIO@"></audio></section>
+<nav><button id="brief">Highlights</button><button id="full">Transcript</button><input type="search" placeholder="Search transcript" aria-label="Search transcript"></nav>
+<h4>Suggested labels · Select a quote to check the audio</h4>
+<article></article>
+<script>
+const rows=@ROWS@;
+const get=s=>document.querySelector(s);
+const player=get('audio'), list=get('article'), search=get('input');
+let stopAt=Infinity,active;
+function tick(){
+ if(player.currentTime>=stopAt){player.pause();stopAt=Infinity}
+ if(!player.paused && isFinite(stopAt))requestAnimationFrame(tick);
+}
+player.onplay=tick;
+player.onended=()=>stopAt=Infinity;
+function show(highlights){
+ get('#brief').setAttribute('aria-pressed',highlights);
+ get('#full').setAttribute('aria-pressed',!highlights);
+ list.replaceChildren();
+ for(const r of rows){
+  if(highlights && r.kind==='Context')continue;
+  if(!r.text.toLowerCase().includes(search.value.toLowerCase()))continue;
+  const btn=document.createElement('button');
+  btn.innerHTML='<time></time><div><b></b><span></span></div>';
+  btn.querySelector('time').textContent='▶ '+Math.floor(r.start/60)+':'+String(Math.floor(r.start%60)).padStart(2,'0');
+  btn.querySelector('b').textContent=r.kind;
+  btn.querySelector('span').textContent=r.text;
+  btn.onclick=()=>{
+   active?.setAttribute('aria-pressed',false);active=btn;btn.setAttribute('aria-pressed',true);
+   stopAt=r.end;player.currentTime=r.start;player.play().catch(()=>alert('Check the audio format.'));
+  };
+  list.append(btn);
+ }
+ if(!list.children.length)list.textContent='No matches. Try the full transcript or clear the search.';
+}
+get('#counts').textContent=['Decision','Action','Context'].map(k=>k+' · '+rows.filter(r=>r.kind===k).length).join('     /     ');
+get('#brief').onclick=()=>show(true);
+get('#full').onclick=()=>show(false);
+search.oninput=()=>show(false);
+show(rows.some(r=>r.kind!=='Context'));
+</script></html>
