@@ -1,6 +1,39 @@
 # EchoMind
 
-Select a decision or action item to hear the original audio. Search the full transcript for context. Everything plays in a standalone HTML file.
+Review a meeting by ear. Search the transcript, generate notes locally and select a note to hear the supporting audio.
+
+![Meeting library with a waveform and two playable excerpts](library.png)
+
+## Start the local app
+
+Use Python 3.12 in a virtual environment. From the repository root run
+
+```sh
+python -m pip install -r requirements.txt
+python app.py
+```
+
+Visit [127.0.0.1:5050](http://127.0.0.1:5050) and choose **Load sample meeting**. Click the decision to hear seconds 4–8. The sample uses synthetic speech and hand-timed text. Choose **Import recording** to transcribe a real file locally with Whisper. Set `ECHO_ASR` before startup to change the default `base` model.
+
+Search meetings by title or filter the current view by text. Rename or delete a meeting in the toolbar. **Export notes** saves the transcript and generated notes with timestamps as plain text.
+
+## Optional AI notes
+
+Install [Ollama](https://ollama.com), start the local service and run
+
+```sh
+ollama pull qwen2.5:1.5b
+```
+
+Choose **Generate AI notes**. EchoMind submits transcript chunks to the Ollama API on 127.0.0.1:11434. Use a local model only. Set `ECHO_LLM` to another installed model with structured output support if needed. Each note shows its cited transcript segment. A valid segment number does not guarantee the quote supports the claim. Check the audio, especially names and dates.
+
+**Highlights** uses phrase rules and works without Ollama. AI notes are generated in batches of about 2,200 characters, so long meetings may have repeated points. The app waits for inference to finish. Start with a short WAV file under 63 MB.
+
+## Data and limits
+
+This single-user development server has no sign-in. Keep it on loopback on a trusted computer. Recordings, transcripts and notes persist unencrypted in `instance/library.db`. Deleting a meeting removes its database row. It does not securely erase disk blocks or remove exports. Model downloads require internet access. Use cached weights and local inference for offline work.
+
+## Standalone HTML export
 
 ![Review of the included synthetic recording with a curated transcript](preview.png)
 

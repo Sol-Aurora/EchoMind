@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>EchoMind · Library</title>
+    <link rel="stylesheet" href="/static/ui.css" />
+    <script defer src="/static/ui.js"></script>
+  </head>
+  <body>
+    <aside>
+      <h2><span>◖)))</span> EchoMind</h2>
+      <button class="primary" id="add">＋ Import recording</button>
+      <h4>MEETINGS</h4>
+      <input
+        type="search"
+        id="filter"
+        placeholder="Find a meeting"
+        aria-label="Find a meeting"
+      />
+      <div id="library"></div>
+      <button id="demo">▷ Load sample meeting</button>
+    </aside>
+    <main>
+      <header>
+        <small>●　Local workspace</small>
+        <div id="tools" hidden>
+          <button id="rename">Rename</button>
+          <button id="save">↓ Export notes</button>
+          <button id="remove">Delete</button>
+        </div>
+      </header>
+      <p id="status" role="status"></p>
+      <section id="empty">
+        <h1>From audio to evidence.</h1>
+        <p>
+          Import a recording or load the 12-second sample. Select any note to
+          hear its source.
+        </p>
+      </section>
+      <section id="meeting" hidden>
+        <h1 id="title"></h1>
+        <p id="date"></p>
+        <div class="deck">
+          <div id="wave"></div>
+          <audio controls></audio>
+        </div>
+        <nav>
+          <button id="high">Highlights</button
+          ><button id="all">Transcript</button
+          ><button id="notes">AI notes</button>
+        </nav>
+        <div class="bar">
+          <input
+            type="search"
+            id="query"
+            placeholder="Search this view"
+            aria-label="Search this view"
+          /><button id="generate">✧ Generate AI notes</button>
+        </div>
+        <p id="hint"></p>
+        <div id="cards"></div>
+      </section>
+    </main>
+    <dialog>
+      <form>
+        <h2>Import recording</h2>
+        <label
+          >Meeting title<input
+            name="title"
+            maxlength="120"
+            placeholder="Use filename"
+        /></label>
+        <label
+          >Recording · up to 63 MB<input
+            type="file"
+            name="audio"
+            accept=".wav,.m4a,.ogg,.mp3,.webm"
+            required
+        /></label>
+        <p>Whisper runs locally. The first run may download model weights.</p>
+        <button type="button" id="cancel">Cancel</button>
+        <button class="primary">Transcribe</button>
+      </form>
+    </dialog>
+  </body>
+</html>

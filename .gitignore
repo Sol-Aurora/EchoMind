@@ -226,3 +226,4 @@ __marimo__/
 !review.html
 /*.wav
 !demo.wav
+/instance/
