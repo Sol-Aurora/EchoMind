@@ -14,7 +14,7 @@ function statusText(message) {
   latestStatus = message;
   el("status").textContent = tr(message);
 }
-async function api(path = "", method = "GET", body) {
+async function api(path = "", method = "GET", body, accepted) {
   const r = await fetch("/meetings" + path, {
     method,
     body,
@@ -31,6 +31,7 @@ async function api(path = "", method = "GET", body) {
         "Request failed (" + r.status + ")",
     );
   if (data?.job) {
+    accepted?.();
     if (!path || path.startsWith("/imports/")) await showImports();
     for (;;) {
       const job = await api("/jobs/" + data.job);
@@ -118,6 +119,7 @@ async function select(id) {
   const m = id ? await api("/" + id) : null;
   if (v !== revision) return;
   speakerFilter = null;
+  decodedDuration = 0;
   current = m;
   window.scrollTo(0, 0);
   el("more").open = false;
@@ -149,6 +151,7 @@ async function drawWave(url, v) {
       data,
     );
     if (v !== revision) return;
+    decodedDuration = buffer.duration;
     const samples = buffer.getChannelData(0);
     for (let i = 0; i < 144; i++) {
       let peak = 0;
@@ -218,14 +221,18 @@ function label(n) {
 function render() {
   const list = el("cards");
   list.replaceChildren();
+  const order = ["Decision", "Task", "Question", "Note"];
   const items =
     mode === "answers"
       ? current.answers || []
       : mode === "tasks"
         ? current.notes.filter((n) => n.kind === "Task")
         : mode === "notes"
-          ? current.notes
+          ? [...current.notes].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
           : current.rows.map((r, i) => ({ source: i, text: r.text }));
+
+
+  let lastKind;
   for (const item of items) {
     const r = current.rows[item.source];
     if (mode === "high" && r.kind === "Context") continue;
@@ -235,6 +242,12 @@ function render() {
       continue;
     const b = document.createElement("button");
     b.innerHTML = "<time></time><div><b></b><span></span></div>";
+    if (mode === "notes" && item.kind !== lastKind) {
+      const heading = document.createElement("h3");
+      heading.textContent = tr(({Decision:"Decisions", Task:"Tasks", Question:"Open questions", Note:"Key points"})[item.kind] || "Key points");
+      list.append(heading);
+      lastKind = item.kind;
+    }
     b.dataset.source = item.source;
     b.dataset.from = r.start;
     b.dataset.to = r.end;
@@ -280,7 +293,7 @@ function render() {
 }
 async function busy(message, fn) {
   statusText(message);
-  const buttons = ["ask", "generate", "demo", "add", "remove", "rename", "try", "start", "submit", "group"].map(
+  const buttons = ["ask", "generate", "demo", "add", "remove", "rename", "try", "start", "submit", "group", "record", "micStart"].map(
     el,
   );
   buttons.forEach((b) => (b.disabled = true));
@@ -364,7 +377,7 @@ el("rename").onclick = async () => {
     }
   }
 };
-el("save").onclick = () => {
+function saveText() {
   const text = [
     current.title,
     "",
@@ -450,6 +463,7 @@ document.ondragleave = (event) => {
 document.ondrop = (event) => {
   event.preventDefault();
   document.body.classList.remove("dragging");
+  if ($("dialog[open]") && !dialog.open) return;
   if (el("add").disabled || !event.dataTransfer.files.length) return;
   if (!dialog.open) el("add").click();
   if (event.dataTransfer.files.length !== 1) {

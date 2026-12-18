@@ -10,6 +10,8 @@
     <script defer src="/static/player.js"></script>
     <script defer src="/static/review.js"></script>
     <script defer src="/static/ui.js"></script>
+    <link rel="stylesheet" href="/static/workspace.css" />
+    <script defer src="/static/workspace.js"></script>
   </head>
   <body>
     <aside id="side">
@@ -18,6 +20,10 @@
       </div>
       <div id="shelf">
         <button class="primary" id="add" data-icon="plus">Import recording</button>
+        <div class="shortcuts">
+          <button id="record"><i></i>Record</button>
+          <button id="inbox" data-icon="check">All tasks</button>
+        </div>
         <section id="pending" hidden>
           <h4>UNFINISHED IMPORTS</h4>
           <div id="imports"></div>
@@ -55,6 +61,7 @@
           <h1>From audio to evidence.</h1>
           <p>Import a recording or load the 12-second sample. Select any note to hear its source.</p>
           <div class="actions">
+            <button id="micStart"><i></i>Record</button>
             <button id="start" class="primary" data-icon="upload">Import recording</button>
             <button id="try" data-icon="sample">Try the sample</button>
           </div>
@@ -149,6 +156,52 @@
           <button class="primary" id="apply">Save label</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="studio" aria-labelledby="studioTitle">
+      <div class="dialogHeading"><h2 id="studioTitle">Record meeting</h2>
+        <button id="closeStudio" aria-label="Close">×</button>
+      </div>
+      <input id="recordTitle" placeholder="Meeting title" maxlength="120" aria-label="Meeting title">
+      <div class="recorder">
+        <time id="timer">00:00</time>
+        <meter id="level" min="0" max="1" value="0" aria-label="Microphone level"></meter>
+        <small id="state" role="status"></small>
+      </div>
+      <p id="consent">Get permission from everyone before recording. Drafts are processed on this device.</p>
+      <div id="draft" role="log" hidden></div>
+      <p id="studioError" role="alert"></p>
+      <div class="actions">
+        <button id="begin" class="primary">Start recording</button>
+        <button id="hold" hidden>Pause</button>
+        <button id="finish" hidden>Stop recording</button>
+        <button id="backup" hidden>Download audio</button>
+        <button id="commitAudio" class="primary" hidden>Save and transcribe</button>
+      </div>
+    </dialog>
+    <dialog id="board" aria-labelledby="boardTitle">
+      <div class="dialogHeading"><h2 id="boardTitle">All tasks</h2>
+        <button id="closeBoard" aria-label="Close">×</button>
+      </div>
+      <div class="boardFilters">
+        <input id="taskQuery" type="search" placeholder="Search tasks, owners or meetings" aria-label="Search tasks, owners or meetings">
+        <select id="taskStatus" aria-label="Task status">
+          <option value="any">All</option><option value="open">Open</option><option value="done">Completed</option>
+        </select>
+      </div>
+      <small id="taskCount"></small>
+      <div id="taskRows"></div>
+      <p id="boardError" role="alert"></p>
+    </dialog>
+    <dialog id="formats" aria-labelledby="formatTitle">
+      <div class="dialogHeading"><h2 id="formatTitle">Export notes</h2>
+        <button id="closeFormats" aria-label="Close">×</button>
+      </div>
+      <p>Includes notes and the transcript. Keep exported files private.</p>
+      <button data-fmt="pdf">PDF <small>.pdf</small></button>
+      <button data-fmt="docx">Word <small>.docx</small></button>
+      <button data-fmt="md">Markdown <small>.md</small></button>
+      <button data-fmt="txt"><span>Plain text</span><small>.txt</small></button>
+      <p id="exportError" role="alert"></p>
     </dialog>
   </body>
 </html>

@@ -1,6 +1,10 @@
 # Development history
 
-These are main-branch milestones, not numbered releases.
+## v0.1.0 release candidate
+
+- Added browser recording, local draft transcription, grouped notes, a task center and Markdown, DOCX and PDF exports. See [release notes](RELEASE.md).
+
+## Earlier milestones
 
 - Added optional local voice grouping, speaker corrections, estimated speaking time, cross-meeting search and persistent task completion.
 - Redesigned the meeting library with a seekable waveform, variable playback speed, file drop, mobile navigation and saved theme preference.

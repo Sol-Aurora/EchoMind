@@ -9,6 +9,8 @@ from urllib.request import build_opener, ProxyHandler, Request, HTTPRedirectHand
 from flask import Flask, request, abort, send_file, render_template
 import re
 import jobs
+import minutes
+from threading import Lock
 from review_api import register
 from echo import review, transcribe
 
@@ -69,6 +71,53 @@ def home():
 @app.get("/meetings")
 def library():
     return query("SELECT id,title,created FROM meetings ORDER BY id DESC")
+
+
+preview_lock = Lock()
+
+
+@app.post("/meetings/preview")
+def preview():
+    # Accept only bounded, raw 16 kHz mono signed PCM from the capture worklet.
+    if request.mimetype != "application/octet-stream":
+        abort(415)
+    if not 3200 <= (request.content_length or 0) <= 320000 or request.content_length % 2:
+        abort(400)
+    if not preview_lock.acquire(blocking=False):
+        return {"error": "Preview busy"}, 429
+    try:
+        data = request.get_data()
+        return jobs.pool.submit(preview_text, data).result()
+    finally:
+        preview_lock.release()
+
+
+def preview_text(data):
+    import numpy as np
+    samples = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768
+    if np.max(np.abs(samples)) < 0.005:
+        return {"text": ""}
+    try:
+        rows = transcribe(samples, os.getenv("ECHO_ASR", "base"))
+        return {"text": " ".join(r["text"].strip() for r in rows)}
+    except Exception:
+        return {"error": "Preview unavailable"}, 503
+
+
+@app.get("/meetings/<int:key>/export/<fmt>")
+def export_meeting(key, fmt):
+    return minutes.export(detail(key), fmt, request.args.get("lang") == "zh")
+
+
+@app.get("/meetings/tasks")
+def task_center():
+    tasks = []
+    for meeting in query("SELECT id,title,notes FROM meetings ORDER BY id DESC"):
+        for index, note in enumerate(json.loads(meeting["notes"])):
+            if note.get("kind") == "Task":
+                tasks.append(dict(meeting=meeting["id"], title=meeting["title"],
+                                  index=index, note=note))
+    return tasks
 
 
 @app.post("/meetings")
@@ -250,10 +299,10 @@ def infer(batch, question=""):
 Question: {question}
 Return JSON with notes containing one direct answer in text and the supporting number in source. If the answer is absent return {{"notes":[]}}. Use the question language."""
     else:
-        prompt = f"""Summarize this transcript in its original language. Write a separate note for each decision and commitment.
+        prompt = f"""Summarize this transcript in its original language. Separate confirmed decisions, assigned commitments, unanswered questions and key context. Keep one claim per note and omit greetings and repetition.
 Transcript:
 {transcript}
-For each note write text, source (the number in brackets), kind (Task for action items or Decision for decisions), owner and due. For unknown owner or due use an empty string. Output JSON."""
+For each note write text, source (the number in brackets), kind (Decision, Task, Question for unresolved issues, or Note for context), owner and due. For unknown owner or due use an empty string. Output JSON."""
     payload = dict(
         model=MODEL,
         prompt=prompt,
@@ -291,6 +340,8 @@ def validate_notes(notes, batch, question):
             continue
         quote = batch[source]
         kind = n.get("kind", "Note")
+        if kind not in ("Task", "Question", "Decision", "Note") or question:
+            kind = "Note"
         owner = due = ""
         if kind == "Task":
             for field in ("owner", "due"):
@@ -352,6 +403,7 @@ def analyze(key, question, progress):
         return {
             "error": f"Check local Ollama and run ollama pull {MODEL}, then retry."
         }, 503
+    notes = list({(n["source"], n.get("kind"), n["text"]): n for n in notes}.values())
     if question:
         return dict(id=key, answers=notes, question=question)
     if not notes:

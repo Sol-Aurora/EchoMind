@@ -41,6 +41,10 @@ function icon(name) {
 for (const node of document.querySelectorAll("[data-icon]"))
   node.prepend(icon(node.dataset.icon));
 
+let decodedDuration = 0;
+function playbackLength() {
+  return Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : decodedDuration;
+}
 function setupPlayer() {
   const seek = el("seek");
   const prefersDark = matchMedia("(prefers-color-scheme: dark)");
@@ -60,8 +64,8 @@ function setupPlayer() {
   };
   function position(value) {
     end = Infinity;
-    if (Number.isFinite(audio.duration))
-      audio.currentTime = Math.min(audio.duration, Math.max(0, value));
+    if (playbackLength())
+      audio.currentTime = Math.min(playbackLength(), Math.max(0, value));
     syncPlayer();
   }
   seek.oninput = () => position(seek.valueAsNumber);
@@ -79,7 +83,7 @@ function setupPlayer() {
     audio.addEventListener(event, syncPlayer);
   audio.onerror = () => { if (audio.hasAttribute("src")) statusText("Audio unavailable"); };
   document.addEventListener("keydown", (event) => {
-    if (event.target !== document.body || !current || dialog.open || event.repeat) return;
+    if (event.target !== document.body || !current || $("dialog[open]") || event.repeat) return;
     if (event.code === "Space") {
       event.preventDefault();
       el("play").click();
@@ -88,7 +92,7 @@ function setupPlayer() {
 }
 function syncPlayer() {
   const time = audio.currentTime;
-  const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+  const duration = playbackLength();
   el("duration").lastChild.textContent = el("total").textContent = clock(duration);
   el("elapsed").textContent = clock(time);
   el("seek").max = duration || 1;

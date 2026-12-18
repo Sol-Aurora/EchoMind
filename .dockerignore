@@ -1,6 +1,9 @@
 *
 !requirements.txt
 !app.py
+!review_api.py
+!minutes.py
+!speakers.py
 !jobs.py
 !echo.py
 !demo.*

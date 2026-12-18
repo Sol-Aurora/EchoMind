@@ -1,10 +1,14 @@
 # EchoMind
 
+[简体中文](README.zh-CN.md) · [v0.1.0 notes](RELEASE.md)
+
 [Windows setup and project handoff](HANDOFF.md) · [Architecture](ARCHITECTURE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 Review a meeting by ear. Search the transcript, generate notes locally and select a note to hear the supporting audio.
 
-![Meeting library with a waveform and two playable excerpts](library.png)
+![Recording a synthetic meeting, checking the transcript and exporting minutes](walkthrough.gif)
+
+The demo uses a simulated microphone playing synthetic speech and local Whisper inference. Pauses are shortened.
 
 ## Start the local app
 
@@ -23,7 +27,15 @@ Drag a recording onto the page to review its filename and title before transcrip
 
 Drag along the waveform to seek or focus it and use the arrow keys. The curved arrows jump five seconds. Select the speed to cycle through 1×, 1.25×, 1.5×, 2× and 0.75×. Select a quote to play just that clip. Use the moon or sun button to change the theme.
 
-Search meetings by title or filter the current view by text. Open **…** to rename or delete a meeting. **Export notes** saves the transcript and generated notes with timestamps as plain text.
+Search meetings by title or filter the current view by text. Open **…** to rename or delete a meeting.
+
+## Record and review
+
+Choose **Record**, enter a title, then select **Start recording** and grant microphone access. Get consent first. A browser supporting MediaRecorder can capture audio on localhost. An AudioWorklet streams six-second blocks to local Whisper for a provisional transcript. Partial words and missed blocks are possible. Pause or stop at any time. For important recordings, download a copy before closing the tab.
+
+**Save and transcribe** queues the complete recording and rebuilds timestamps. Until the server accepts the upload, closing the tab can lose the recording. Capture stops automatically around 62 MiB. A disconnected microphone may end recording early. Use the file import option if your browser cannot record.
+
+**All tasks** combines AI action items across meetings. Filter by status, meeting, owner or deadline. Select a task to check the original segment. **Export notes** downloads PDF, Word, Markdown or plain text. Structured exports group decisions, actions, open questions and key points, followed by the transcript. PDF viewers may require CJK font support outside Windows. Exports include private text and exclude the source audio.
 
 ## Review speakers and tasks
 

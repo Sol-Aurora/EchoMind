@@ -1,0 +1,39 @@
+#add { margin-bottom:10px }
+.shortcuts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:19px }
+.shortcuts button,#micStart,#hold,#backup { background:var(--bg); border:1px solid var(--edge); padding:10px 6px }
+.shortcuts button:hover,#micStart:hover,#hold:hover,#backup:hover { background:var(--tint) }
+#micStart { padding-inline:18px }
+#record i,#micStart i { width:10px; height:10px; border-radius:50%; background:#e24463; box-shadow:0 0 0 3px #e244631c }
+#studio,#board { width:min(580px,94vw) }
+.dialogHeading,.boardFilters,#taskRows>div { display:flex; align-items:center; gap:12px }
+.dialogHeading { justify-content:space-between; margin-bottom:18px }
+.dialogHeading h2 { font-size:21px; letter-spacing:-.03em }
+.dialogHeading button { color:var(--muted); font-size:22px; padding:0; width:36px }
+.recorder { display:grid; justify-items:center; gap:12px; margin:16px 0; border-radius:18px; padding:26px; background:linear-gradient(125deg,var(--sky),var(--aqua)) }
+.recorder time { font-variant-numeric:tabular-nums; font-size:44px; line-height:1.1; font-weight:600; letter-spacing:-.04em }
+.recorder meter { width:min(230px,90%); height:13px }
+#studio[data-state=recording] #state:before { content:""; display:inline-block; width:9px; height:9px; margin-right:8px; border-radius:50%; background:#e24463 }
+#studio .actions { justify-content:center; gap:10px; margin-top:18px; flex-wrap:wrap }
+#finish { background:#ba2949; color:white }
+#draft { max-height:26vh; overflow:auto; overflow-wrap:anywhere }
+#draft p { padding:8px 0; border-bottom:1px solid var(--edge) }
+#draft:empty { display:none }
+#formats p,#consent { color:var(--muted); font-size:14px; margin-bottom:16px }
+#studioError:not(:empty),#exportError:not(:empty),#boardError:not(:empty) { color:var(--danger); margin-top:12px }
+#formats [data-fmt] { justify-content:space-between; width:100%; margin-top:8px; border:1px solid var(--edge); padding:14px 16px }
+#taskStatus { font:inherit; padding:9px; border:1px solid var(--edge); border-radius:10px; background:var(--bg); color:inherit }
+#taskCount { display:block; margin:15px 0 }
+#taskRows { max-height:50vh; overflow:auto; overflow-wrap:anywhere }
+#taskRows>div { padding:7px; border-top:1px solid var(--edge); gap:4px }
+#taskRows input { width:18px; height:18px; accent-color:var(--accent); flex:none }
+#taskRows input:checked+button strong { text-decoration:line-through; color:var(--muted) }
+#taskRows button { min-width:0; flex:1; display:grid; text-align:left; justify-content:stretch; gap:4px }
+#taskRows span { color:var(--accent); font-size:13px }
+#cards h3 { font-size:16px; margin:9px 0 0; color:var(--ink) }
+@media(max-width:480px) {
+  #studio,#formats,#board { padding:17px }
+  .actions button { font-size:13px }
+  #empty .actions { display:grid; gap:9px }
+  .boardFilters { gap:6px }
+  #taskStatus { font-size:13px }
+}

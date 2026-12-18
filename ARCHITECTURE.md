@@ -1,6 +1,6 @@
 # Architecture
 
-The browser loads templates/index.html and four local scripts. static/language.js binds interface translations, static/player.js manages playback controls static/review.js handles speaker and task editing, and static/ui.js coordinates the library. Flask in app.py owns the meeting API and SQLite storage. The native server listens on loopback port 5050. This single-user app has no authentication. Keep it off public networks.
+The browser loads templates/index.html and local scripts. static/language.js binds interface translations, static/player.js manages playback controls, static/review.js handles speaker and task editing, and static/ui.js coordinates the library. Flask in app.py owns the meeting API and SQLite storage. The native server listens on loopback port 5050. This single-user app has no authentication. Keep it off public networks.
 
 1. Import accepts multipart audio within a 64 MiB request limit. The server reads the upload into memory and uses an in-memory byte stream for faster-whisper CPU int8 transcription in echo.py. The demo bypasses this step.
 2. SQLite stores the audio blob, MIME type, transcript rows and AI notes in instance/library.db. Audio requests support byte ranges. The browser decodes audio separately for the waveform, so long recordings can require substantial memory.
@@ -16,3 +16,10 @@ Docker publishes only the web port on loopback. The Ollama sidecar shares the we
 review_api.py registers search, speaker and task routes. Search scans transcript and note JSON without loading audio blobs. Requests carry search terms in the POST body. Each meeting returns at most one excerpt, preferring transcript matches. Updates compare the stored JSON before writing to prevent a stale analysis job from overwriting a correction.
 
 speakers.py streams mono 16 kHz audio through PyAV and computes local WeSpeaker embeddings from up to eight seconds per eligible segment. Segments under one second and near-silent segments are skipped. Spherical k-means uses the requested group count with deterministic farthest-first seeding. Similarity and margin cutoffs are heuristics. Embeddings are discarded after inference. Only proposed labels and review flags are saved in transcript rows. Manual edits preserve row order, source indices and timestamps.
+
+
+## Recording and export
+
+static/workspace.js owns the microphone session. MediaRecorder buffers the recording in the browser. static/pcm.js emits signed 16 kHz mono PCM for provisional transcription. The preview endpoint validates the payload length and admits one request at a time through the inference worker. Preview text is transient. The browser keeps only the latest waiting block. Pausing suppresses PCM collection. Stopping releases input tracks. Saving passes compressed audio through the normal recoverable import path.
+
+The task center reads only note and title fields, then updates tasks through the existing version-checked endpoint. minutes.py renders grouped sections to Markdown, Word and PDF in memory. Standalone HTML export remains separate.
