@@ -22,12 +22,13 @@ b{display:block;font-size:13px;color:#227567;margin-bottom:4px}time{font:14px mo
 const rows=@ROWS@;
 const get=s=>document.querySelector(s);
 const player=get('audio'), list=get('article'), search=get('input');
-let stopAt=Infinity,active;
+let stopAt=Infinity,active,frame;
 function tick(){
+ cancelAnimationFrame(frame);
  if(player.currentTime>=stopAt){player.pause();player.currentTime=stopAt;stopAt=Infinity}
- if(!player.paused && isFinite(stopAt))requestAnimationFrame(tick);
+ if(!player.paused && isFinite(stopAt))frame=requestAnimationFrame(tick);
 }
-player.onplay=tick;
+player.onplay=player.ontimeupdate=tick;
 player.onended=()=>stopAt=Infinity;
 function show(highlights){
  get('#brief').setAttribute('aria-pressed',highlights);

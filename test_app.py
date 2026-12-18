@@ -74,6 +74,32 @@ class Library(TestCase):
             page.wait_for_selector("#wave i")
             if os.getenv("CAPTURE"):
                 page.screenshot(path="library.png")
+            page.click("#all")
+            with patch("review_api.suggest", return_value={0:"Voice 1",1:"Voice 2",2:"Voice 1"}):
+                page.click("#group")
+                page.locator("#shares button").first.get_by_text("Voice 1 · Review").wait_for()
+            page.locator("#cards .edit").first.click()
+            page.fill("#person", "Maya")
+            page.check("#together")
+            page.click("#apply")
+            page.locator("#shares").get_by_text("Maya").wait_for()
+            self.assertIn("67%", page.inner_text("#shares"))
+            page.locator("#shares button").first.click()
+            self.assertEqual(page.locator("#cards [data-source]").count(), 2)
+            page.locator("#shares button").first.click()
+            page.locator("#cards .edit").nth(1).click()
+            page.fill("#person", "Alex")
+            page.click("#apply")
+            page.locator("#shares").get_by_text("Alex").wait_for()
+            if capture_dir:
+                page.evaluate("window.scrollTo(0, 0)")
+                page.screenshot(path=Path(capture_dir) / "speakers.png",full_page=True)
+            page.fill("#filter", "Alex")
+            page.wait_for_selector("#library small")
+            page.click("#library button")
+            self.assertTrue(page.locator('[data-source="1"]').evaluate("b => document.activeElement===b"))
+            page.fill("#filter", "")
+            page.click("#high")
             page.click("#play")
             page.wait_for_function("!audio.paused")
             page.click("#forward")
@@ -90,11 +116,21 @@ class Library(TestCase):
             page.locator("#cards button").first.click()
             page.wait_for_function("audio.currentTime>=4 && !audio.paused")
             with patch(
-                "app.infer", return_value=[dict(text="Friday release", source=1)]
+                "app.infer", return_value=[dict(text="Friday release", source=1), dict(text="Send notes", kind="Task", source=2)]
             ):
                 page.click("#generate")
                 page.get_by_text("Friday release").wait_for()
+            page.click("#tasks")
+            page.click("#cards .edit")
+            page.wait_for_selector("#cards .done")
+            with page.expect_download() as download:
+                page.click("#save")
+            exported = download.value.path().read_text(encoding="utf8")
+            self.assertIn("[x]", exported)
+            self.assertIn("Maya", exported)
             page.reload()
+            page.click("#tasks")
+            page.wait_for_selector("#cards .done")
             page.click("#notes")
             page.get_by_text("Friday release").wait_for()
             with patch("app.infer", return_value=[dict(source=1, text="On Friday")]):
@@ -263,3 +299,54 @@ class Library(TestCase):
             model.assert_called_once()
         self.assertEqual(self.c.get("/meetings/imports").json, [])
         self.assertEqual(self.c.get("/meetings").json, [])
+
+
+    def test_voice_corrections(self):
+        self.c.post("/meetings", data={"demo": "1"}, headers=self.h)
+        path = "/meetings/1/speakers"
+        rows = self.c.get("/meetings/1").json["rows"]
+        self.assertEqual(self.c.post(path, data={"count": 9}, headers=self.h).status_code, 400)
+        with patch("review_api.suggest", return_value={0:"Voice 1", 1:"Voice 2"}):
+            grouped = self.c.post(path, data={"count": 2}, headers=self.h).json["rows"]
+            self.assertTrue(grouped[0]["suggested"])
+            self.assertNotIn("speaker", grouped[2])
+            edit = dict(source=0, previous="Voice 1", draft="1", name="陈曦")
+            self.assertEqual(self.c.patch(path, data=edit, headers=self.h).status_code, 200)
+            self.assertEqual(self.c.patch(path, data=edit, headers=self.h).status_code, 409)
+            updated = self.c.post(path, data={"count": 2}, headers=self.h).json["rows"]
+            self.assertEqual(updated[0], dict(rows[0], speaker="陈曦"))
+        self.assertEqual(self.c.patch(path, data={"source": 0, "name": "a\nb"}, headers=self.h).status_code, 400)
+        search = self.c.post("/meetings/search", data={"q":"陈曦"}, headers=self.h)
+        self.assertEqual(search.json, [dict(id=1,source=0,text=rows[0]["text"])])
+        cleared = self.c.patch(path, data=dict(source=0,previous="陈曦",name=""),headers=self.h)
+        self.assertEqual(cleared.json["rows"][0], rows[0])
+
+    def test_voice_windows(self):
+        from speakers import clips, cluster
+        import numpy as np
+
+        rows = [dict(start=0,end=2),dict(start=1,end=4),dict(start=8,end=11)]
+        with open("demo.wav","rb") as audio:
+            windows = dict(clips(audio,rows))
+        self.assertEqual(len(windows[2]),48000)
+        np.testing.assert_array_equal(windows[0][16000:], windows[1][:16000])
+        self.assertEqual(cluster({0:[1,0],1:[1,0]},2), {})
+        self.assertEqual(cluster({0:[1,0],1:[0,1],2:[1,0]},2),
+                         {0:"Voice 1",1:"Voice 2",2:"Voice 1"})
+
+    def test_tasks_and_search(self):
+        for _ in range(2):
+            self.c.post("/meetings", data={"demo":"1"}, headers=self.h)
+        results = self.c.post("/meetings/search",data={"q":"FRIDAY"},headers=self.h)
+        self.assertEqual([r["id"] for r in results.json], [2,1])
+        note = dict(kind="Task",source=2,text="Send notes",owner="Sam",due="")
+        with patch("app.infer",return_value=[note]):
+            self.c.post("/meetings/1/summary",headers=self.h)
+            data = dict(index=0,source=2,text="Send notes",done="1")
+            self.c.patch("/meetings/1/tasks",data=data,headers=self.h)
+            summary = self.c.post("/meetings/1/summary",headers=self.h)
+            self.assertTrue(summary.json["notes"][0]["done"])
+        data["text"] = "Stale"
+        self.assertEqual(self.c.patch("/meetings/1/tasks",data=data,headers=self.h).status_code,409)
+        owner = self.c.post("/meetings/search",data={"q":"sam"},headers=self.h).json
+        self.assertEqual(owner,[dict(id=1,source=2,text="Send notes")])

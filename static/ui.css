@@ -184,3 +184,40 @@ form .actions { justify-content:flex-end; margin-top:24px }
     to { opacity:1; transform:translateY(0) }
   }
 }
+
+#voices { margin-top:18px; padding:15px 18px; background:var(--side); border:1px solid var(--edge); border-radius:16px }
+.voice-head,.voice-head div,.voice-head h3 { display:flex; align-items:center; gap:7px }
+.voice-head { justify-content:space-between; flex-wrap:wrap }
+.voice-head h3 { margin:0; font-size:15px }
+.voice-head svg { color:var(--accent) }
+#group,#count { background:var(--bg); color:var(--ink); border:1px solid var(--edge); padding:6px 10px; min-height:34px; border-radius:9px; font-size:13px }
+#group { color:var(--accent) }
+#shares { margin:10px 0 }
+#shares button { width:100%; justify-content:space-between; padding:6px; gap:14px }
+#shares button[aria-pressed=true] { background:var(--tint) }
+#shares span { width:26%; text-align:left; overflow-wrap:anywhere }
+#shares i { flex:1; background:var(--edge); height:7px; border-radius:5px }
+#shares i i { display:block; background:var(--accent) }
+#shares button:nth-child(2n) i i { background:#269e99 }
+#shares button:nth-child(3n) i i { background:#e18d40 }
+#shares small { min-width:90px; text-align:right; font-variant-numeric:tabular-nums }
+#coverage { display:block; font-size:12px }
+#cards .editable { position:relative; min-width:0 }
+#cards .editable > button:first-child { padding-right:58px }
+#cards .edit { position:absolute; width:38px; height:38px; top:12px; right:12px; padding:0; justify-content:center; align-items:center; color:var(--muted); background:var(--bg) }
+#cards .done .edit { background:#116b55; color:white }
+#cards .done span { text-decoration:line-through; color:var(--muted) }
+#cards small { margin-left:10px; color:var(--accent); font-weight:550 }
+#library button small { display:block; font-size:12px; overflow:hidden; text-overflow:ellipsis }
+#excerpt { overflow-wrap:anywhere }
+#batch { display:flex; align-items:center; gap:9px; margin-bottom:18px }
+#batch #together { width:18px; height:18px; margin:0; accent-color:var(--accent) }
+#editError { color:var(--danger) }
+@media(max-width:480px) {
+  #voices { padding:12px }
+  #shares button { gap:7px; font-size:12px }
+  #shares small { min-width:78px; font-size:11px }
+  #cards .edit { right:7px; top:8px }
+  #cards .editable > button:first-child { padding-right:49px }
+  #cards small { display:block; margin:4px 0 }
+}

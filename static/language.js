@@ -1,4 +1,25 @@
 const zh = new Map(Object.entries({
+  "Speakers": "说话人",
+  "Group voices": "自动分组",
+  "Number of voices": "预计说话人数",
+  "Label speaker": "标注说话人",
+  "Speaker name": "说话人姓名",
+  "Save label": "保存标注",
+  "Clear to remove label": "留空可移除标注",
+  "Apply to matching segments": "同时修改同组片段",
+  "Unlabeled": "未标注",
+  "Review": "待核对",
+  "Voice ": "声音 ",
+  "Grouping voices…": "正在按声音分组…",
+  "Search all meetings": "搜索全部会议",
+  "confirmed · Estimated from segment lengths. Select a row to filter.": "已确认 · 按片段时长估算，点击统计条筛选。",
+  "Mark complete": "标为完成",
+  "Mark incomplete": "标为未完成",
+  "Meeting changed. Reopen it and retry.": "会议已被修改，请重新打开后再试。",
+  "Install speaker support or label segments manually.": "请安装说话人分组组件，或点击铅笔手动标注。",
+  "Too few distinct clips. Label segments manually.": "可区分的片段不足，请手动标注。",
+  "Cannot group voices. Check audio and model.": "无法分组，请检查录音和模型。",
+  "Regenerate notes? Only unchanged tasks keep their completion status.": "重新生成笔记？仅原文和来源均未变化的待办会保留完成状态。",
   "Meetings": "会议列表",
   "Stored on this device": "保存在本机",
   "Meeting library": "会议库",
@@ -82,6 +103,7 @@ try { chinese = localStorage.getItem("language") === "zh-CN"; } catch {}
 function tr(text) {
   if (!chinese) return text;
   return zh.get(text) ?? text
+    .replace(/^Grouping voices · /, "正在分组 · ")
     .replace(/^Reading transcript · /, "正在分析转写 · ")
     .replace(/^Transcribing · /, "正在转写 · ")
     .replace(/^Request failed /, "请求失败 ")
@@ -96,7 +118,7 @@ while (walker.nextNode()) {
   const original = node.data.trim().replace(/\s+/g, " ");
   if (zh.has(original)) bindings.push(() => { node.data = tr(original); });
 }
-for (const input of document.querySelectorAll("input,button,summary")) {
+for (const input of document.querySelectorAll("input,button,summary,select")) {
   for (const key of ["placeholder", "aria-label"]) {
     const original = input.getAttribute(key);
     if (original) bindings.push(() => {

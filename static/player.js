@@ -99,7 +99,7 @@ function syncPlayer() {
   const bars = el("wave").children;
   for (let i = 0; i < bars.length; i++)
     bars[i].classList.toggle("played", i < ratio * bars.length);
-  for (const row of el("cards").children) {
+  for (const row of el("cards").querySelectorAll("[data-from]")) {
     const active = !audio.paused && time >= +row.dataset.from && time < +row.dataset.to;
     if (active !== row.classList.contains("playing")) {
       row.classList.toggle("playing", active);

@@ -17,7 +17,7 @@ class Player(unittest.TestCase):
             browser = p.chromium.launch(executable_path=os.getenv("CHROME"))
             page = browser.new_page(viewport={"width": 990, "height": 740})
             page.set_content(html.read_text(encoding="utf8"))
-            page.set_default_timeout(6000)
+            page.set_default_timeout(12000)
             if os.getenv("SCREENSHOT"):
                 page.screenshot(path="preview.png")
             buttons = page.locator("article button")

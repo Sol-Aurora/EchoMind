@@ -74,21 +74,34 @@ async function showImports() {
     el("imports").append(row);
   }
 }
-function library() {
+function library(hits = null) {
+  if (!hits) scheduleSearch();
   const list = el("library");
   list.replaceChildren();
   for (const m of meetings) {
-    if (!m.title.toLowerCase().includes(el("filter").value.toLowerCase()))
+    const hit = hits?.find((item) => item.id === m.id);
+    if (!hit && !m.title.toLowerCase().includes(el("filter").value.trim().toLowerCase()))
       continue;
     const b = document.createElement("button");
     const name = document.createElement("span");
     name.textContent = m.title;
+    if (hit) {
+      const excerpt = document.createElement("small");
+      excerpt.textContent = hit.text;
+      name.append(excerpt);
+    }
     b.title = m.title;
     b.append(icon("wave"), name);
     b.setAttribute("aria-pressed", m.id === current?.id);
-    b.onclick = () => {
+    b.onclick = async () => {
       toggleShelf(false);
-      if (m.id !== current?.id) select(m.id);
+      if (m.id !== current?.id) await select(m.id);
+      if (hit && current?.id === m.id) {
+        view("all");
+        const card = el("cards").querySelector('[data-source="' + hit.source + '"]');
+        card?.focus();
+        card?.scrollIntoView({block:"center"});
+      }
     };
     list.append(b);
   }
@@ -104,6 +117,7 @@ async function select(id) {
   const v = ++revision;
   const m = id ? await api("/" + id) : null;
   if (v !== revision) return;
+  speakerFilter = null;
   current = m;
   window.scrollTo(0, 0);
   el("more").open = false;
@@ -163,7 +177,7 @@ function tick() {
   }
   if (!audio.paused && isFinite(end)) frame = requestAnimationFrame(tick);
 }
-audio.onplay = tick;
+audio.onplay = audio.ontimeupdate = tick;
 audio.onended = () => (end = Infinity);
 function showDate() {
   const date = new Date(current.created.replace(" ", "T") + "Z");
@@ -174,7 +188,10 @@ function showDate() {
     (chinese ? " 个片段" : current.rows.length === 1 ? " segment" : " segments");
 }
 function view(next, keepSearch = false) {
+  if (!keepSearch) speakerFilter = null;
   mode = next;
+  el("voices").hidden = mode !== "all";
+  if (mode === "all") drawShares();
   el("qa").hidden = mode !== "answers";
   el("generate").hidden = mode === "answers";
   if (mode === "answers" && !keepSearch) el("question").focus();
@@ -212,10 +229,13 @@ function render() {
   for (const item of items) {
     const r = current.rows[item.source];
     if (mode === "high" && r.kind === "Context") continue;
-    if (!item.text.toLowerCase().includes(el("query").value.toLowerCase()))
+    if (mode === "all" && speakerFilter !== null && speakerKey(r) !== speakerFilter) continue;
+    if (![item.text, r.speaker, item.owner, item.due].some((v) =>
+      (v || "").toLowerCase().includes(el("query").value.toLowerCase())))
       continue;
     const b = document.createElement("button");
     b.innerHTML = "<time></time><div><b></b><span></span></div>";
+    b.dataset.source = item.source;
     b.dataset.from = r.start;
     b.dataset.to = r.end;
     const kind = item.kind || r.kind;
@@ -243,7 +263,7 @@ function render() {
       audio.play();
       tick();
     };
-    list.append(b);
+    appendCard(list, b, item, r);
   }
   syncPlayer();
   if (!list.children.length)
@@ -260,7 +280,7 @@ function render() {
 }
 async function busy(message, fn) {
   statusText(message);
-  const buttons = ["ask", "generate", "demo", "add", "remove", "rename", "try", "start", "submit"].map(
+  const buttons = ["ask", "generate", "demo", "add", "remove", "rename", "try", "start", "submit", "group"].map(
     el,
   );
   buttons.forEach((b) => (b.disabled = true));
@@ -296,14 +316,17 @@ $("form").onsubmit = (e) => {
   upload(new FormData(e.target));
   e.target.reset();
 };
-el("generate").onclick = () =>
-  busy("Summarizing with local Ollama…", async () => {
+el("generate").onclick = () => {
+  if (current.notes.some((n) => n.done) &&
+      !confirm(tr("Regenerate notes? Only unchanged tasks keep their completion status."))) return;
+  return busy("Summarizing with local Ollama…", async () => {
     const result = await api("/" + current.id + "/summary", "POST");
     if (current?.id === result.id) {
       current.notes = result.notes;
       view("notes");
     }
   });
+};
 el("ask").onclick = () =>
   busy("Looking for evidence…", async () => {
     const question = el("question").value.trim();
@@ -351,13 +374,13 @@ el("save").onclick = () => {
         "[" +
         clock(current.rows[n.source].start) +
         "] " +
-        label(n) +
+        (n.kind === "Task" ? (n.done ? "[x] " : "[ ] ") : "") + label(n) +
         " — " +
         n.text,
     ),
     "",
     tr("Transcript"),
-    ...current.rows.map((r) => "[" + clock(r.start) + "] " + r.text),
+    ...current.rows.map((r) => "[" + clock(r.start) + "] " + (r.speaker ? speakerText(r) + " — " : "") + r.text),
   ].join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
@@ -366,7 +389,7 @@ el("save").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 for (const k of ["high", "all", "notes", "tasks", "answers"]) el(k).onclick = () => view(k);
-el("filter").oninput = library;
+el("filter").oninput = () => library();
 el("query").oninput = render;
 function localize() {
   translateTemplate();

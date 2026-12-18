@@ -25,6 +25,27 @@ Drag along the waveform to seek or focus it and use the arrow keys. The curved a
 
 Search meetings by title or filter the current view by text. Open **…** to rename or delete a meeting. **Export notes** saves the transcript and generated notes with timestamps as plain text.
 
+## Review speakers and tasks
+
+In **Transcript**, select the pencil beside a segment to name its speaker. Check **Apply to matching segments** to edit every segment in the same group. Save an empty name to remove a label. Click a bar to isolate a voice and click again to clear the filter.
+
+The chart estimates time from transcript intervals, including pauses inside each interval. Overlapping intervals for the same label are counted once. Different voices can overlap. Percentages include unlabeled segments and use the sum of the bars as the denominator.
+
+Search the sidebar for a title, transcript phrase, speaker, note, task owner or due date. A matching excerpt jumps to its source. Mark a task complete in **Tasks** or **AI notes**. Export includes speaker labels and task checkboxes. Regenerating notes preserves completion only for tasks with identical text and source.
+
+### Optional local voice grouping
+
+With permission to analyze the voices, install the optional runtime and download the [WeSpeaker model from sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_zh_cnceleb_resnet34_LM.onnx). Keep the model outside the repository. In PowerShell, with the project environment active and the model in the parent Models folder, run
+
+```powershell
+python -m pip install sherpa-onnx==2.0.4
+$env:ECHO_SPEAKER_MODEL = "../Models/wespeaker_zh_cnceleb_resnet34_LM.onnx"
+if ((Get-FileHash $env:ECHO_SPEAKER_MODEL).Hash -ne "ad912392602573e08dc7a9f53da5b64588413ac135d62490b86ead7eb6e28381") { throw "Model checksum mismatch" }
+python app.py
+```
+
+Select the expected number of distinct voices (2–6) among the remaining segments and choose **Group voices**. Review each suggestion against the audio. Confirmed names are preserved. The model groups existing transcript segments within one meeting. It cannot identify real people or separate several voices inside a single segment. Short or ambiguous clips may stay unlabeled. An incorrect count can split one speaker or merge several. The bundled sample is for playback. Use a recording with multiple voices to test grouping.
+
 ## Optional AI notes
 
 Install [Ollama](https://ollama.com), start the local service and run

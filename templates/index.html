@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/static/ui.css" />
     <script defer src="/static/language.js"></script>
     <script defer src="/static/player.js"></script>
+    <script defer src="/static/review.js"></script>
     <script defer src="/static/ui.js"></script>
   </head>
   <body>
@@ -23,7 +24,7 @@
           <small>Audio stays here until imported or discarded.</small>
         </section>
         <div class="search" data-icon="search">
-          <input type="search" id="filter" placeholder="Find a meeting" aria-label="Find a meeting">
+          <input type="search" id="filter" placeholder="Search all meetings" aria-label="Search all meetings" maxlength="100">
         </div>
         <h4>MEETINGS</h4>
         <div id="library"></div>
@@ -99,6 +100,19 @@
             </div>
             <button id="generate" data-icon="spark">Generate AI notes</button>
           </div>
+          <section id="voices" hidden>
+            <div class="voice-head">
+              <h3 data-icon="wave">Speakers</h3>
+              <div>
+                <select id="count" aria-label="Number of voices">
+                  <option>2</option><option>3</option><option>4</option><option>5</option><option>6</option>
+                </select>
+                <button id="group">Group voices</button>
+              </div>
+            </div>
+            <div id="shares"></div>
+            <small id="coverage"></small>
+          </section>
           <p id="hint"></p>
           <div id="cards"></div>
         </section>
@@ -119,6 +133,20 @@
         <div class="actions">
           <button type="button" id="cancel">Cancel</button>
           <button class="primary" id="submit">Transcribe</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="editor" aria-labelledby="editHeading">
+      <form id="editForm">
+        <h2 id="editHeading">Label speaker</h2>
+        <p id="excerpt"></p>
+        <label>Speaker name<input id="person" maxlength="48" list="names" placeholder="Clear to remove label"></label>
+        <datalist id="names"></datalist>
+        <label id="batch"><input type="checkbox" id="together">Apply to matching segments</label>
+        <p id="editError" role="alert"></p>
+        <div class="actions">
+          <button type="button" id="dismiss">Cancel</button>
+          <button class="primary" id="apply">Save label</button>
         </div>
       </form>
     </dialog>

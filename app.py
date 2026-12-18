@@ -9,6 +9,7 @@ from urllib.request import build_opener, ProxyHandler, Request, HTTPRedirectHand
 from flask import Flask, request, abort, send_file, render_template
 import re
 import jobs
+from review_api import register
 from echo import review, transcribe
 
 ROOT = Path(__file__).parent
@@ -355,8 +356,21 @@ def analyze(key, question, progress):
         return dict(id=key, answers=notes, question=question)
     if not notes:
         return {"error": "No supported notes returned. Review the transcript."}, 422
-    query("UPDATE meetings SET notes=? WHERE id=?", (json.dumps(notes), key))
+    previous = query("SELECT notes FROM meetings WHERE id=?", (key,))
+    if not previous:
+        abort(404)
+    raw = previous[0]["notes"]
+    completed = {(n["source"], n["text"]) for n in json.loads(raw) if n.get("done")}
+    for n in notes:
+        if n.get("kind") == "Task" and (n["source"], n["text"]) in completed:
+            n["done"] = True
+    if not query("UPDATE meetings SET notes=? WHERE id=? AND notes=? RETURNING id",
+                 (json.dumps(notes), key, raw)):
+        return {"error": "Meeting changed. Reopen it and retry."}, 409
     return dict(id=key, notes=notes)
+
+
+register(app, query)
 
 
 if __name__ == "__main__":
