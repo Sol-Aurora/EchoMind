@@ -77,6 +77,12 @@ function setupPlayer() {
     syncPlayer();
   }
   seek.oninput = () => position(seek.valueAsNumber);
+  // A sub-step offset may already display as zero, suppressing the range input event.
+  seek.onkeydown = event => {
+    if (event.key !== "Home" && event.key !== "End") return;
+    event.preventDefault();
+    position(event.key === "Home" ? 0 : playbackLength());
+  };
   el("back").onclick = () => position(audio.currentTime - 5);
   el("forward").onclick = () => position(audio.currentTime + 5);
   el("play").onclick = () => audio.paused ? playAudio() : audio.pause();
