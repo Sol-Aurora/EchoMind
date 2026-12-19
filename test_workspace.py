@@ -85,6 +85,9 @@ class Workspace(TestCase):
             ]):
                 page.click("#begin")
                 page.wait_for_selector("#draft p")
+                page.wait_for_function("Array.from(document.querySelectorAll('#signal i')).some(bar => parseFloat(bar.style.height) > 5)")
+                if folder := os.getenv("CAPTURE_DIR"):
+                    page.screenshot(path=Path(folder) / "mic.png")
                 page.click("#hold")
                 self.assertEqual(page.inner_text("#hold"), "Resume")
                 page.click("#hold")

@@ -69,6 +69,27 @@ def home():
     return render_template("index.html")
 
 
+@app.get("/local-models")
+def local_models():
+    """Check installation without loading weights, downloading or exposing paths."""
+    asr = Path(os.getenv("ECHO_ASR", "base"))
+    if asr.is_dir():
+        whisper = "installed" if all((asr / name).is_file() for name in
+                                     ("model.bin", "config.json", "tokenizer.json")) else "incomplete"
+    else:
+        whisper = "unknown" if asr.parent == Path(".") else "incomplete"
+    ollama = "offline"
+    try:
+        client = build_opener(ProxyHandler({}), NoRedirect())
+        with client.open("http://127.0.0.1:11434/api/tags", timeout=2) as response:
+            models = json.load(response)["models"]
+        names = {m["name"] for m in models}
+        ollama = "installed" if MODEL in names or MODEL + ":latest" in names else "missing"
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return dict(whisper=whisper, ollama=ollama, model=MODEL)
+
+
 @app.get("/meetings")
 def library():
     return query("SELECT id,title,created FROM meetings ORDER BY id DESC")

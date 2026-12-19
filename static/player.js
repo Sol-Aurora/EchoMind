@@ -45,6 +45,14 @@ let decodedDuration = 0;
 function playbackLength() {
   return Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : decodedDuration;
 }
+async function playAudio() {
+  try {
+    await audio.play();
+  } catch (error) {
+    // Switching clips or pausing during startup interrupts a pending play().
+    if (error.name !== "AbortError") statusText("Audio unavailable");
+  }
+}
 function setupPlayer() {
   const seek = el("seek");
   const prefersDark = matchMedia("(prefers-color-scheme: dark)");
@@ -71,7 +79,7 @@ function setupPlayer() {
   seek.oninput = () => position(seek.valueAsNumber);
   el("back").onclick = () => position(audio.currentTime - 5);
   el("forward").onclick = () => position(audio.currentTime + 5);
-  el("play").onclick = () => audio.paused ? audio.play() : audio.pause();
+  el("play").onclick = () => audio.paused ? playAudio() : audio.pause();
   el("mute").onclick = () => { audio.muted = !audio.muted; };
   el("speed").onclick = () => {
     const speeds = [1, 1.25, 1.5, 2, 0.75];

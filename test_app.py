@@ -65,6 +65,20 @@ class Library(TestCase):
             page.wait_for_selector("#empty")
             if capture_dir := os.getenv("CAPTURE_DIR"):
                 page.screenshot(path=Path(capture_dir) / "welcome.png")
+            for width in (320, 390, 768, 1024):
+                page.set_viewport_size({"width":width, "height":800})
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            page.set_viewport_size({"width":1200, "height":820})
+            page.click("#health")
+            page.wait_for_selector("#models[open]")
+            page.wait_for_selector("#recheck:enabled")
+            self.assertTrue(page.inner_text("#llmState"))
+            page.click("#closeModels")
+            page.click("#language")
+            self.assertEqual(page.inner_text("#home"), "EchoMind")
+            if capture_dir:
+                page.screenshot(path=Path(capture_dir) / "welcome-zh.png")
+            page.click("#language")
             page.click("#start")
             page.set_input_files("input[type=file]", {"name":"invalid.txt","mimeType":"text/plain","buffer":b"x"})
             page.click("#submit")
@@ -74,6 +88,10 @@ class Library(TestCase):
             page.wait_for_selector("#wave i")
             if os.getenv("CAPTURE"):
                 page.screenshot(path="library.png")
+            page.click("#home")
+            page.wait_for_selector("#empty")
+            page.locator("#library button").first.click()
+            page.wait_for_selector("#wave i")
             page.click("#all")
             page.fill("#query", "release")
             self.assertEqual(page.locator("#cards mark").count(), 2)
@@ -129,6 +147,12 @@ class Library(TestCase):
             ):
                 page.click("#generate")
                 page.get_by_text("Friday release").wait_for()
+            page.wait_for_selector("#overview")
+            self.assertEqual(page.inner_text("#overview [data-section=Task] strong"), "0 / 1")
+            page.click("#overview [data-section=Task]")
+            self.assertEqual(page.get_attribute("#tasks", "aria-pressed"), "true")
+            if capture_dir:
+                page.screenshot(path=Path(capture_dir) / "task-view.png")
             page.click("#inbox")
             page.fill("#taskQuery", "Send")
             page.check("#taskRows input")
@@ -137,6 +161,7 @@ class Library(TestCase):
             page.click("#taskRows button")
             page.click("#tasks")
             page.wait_for_selector("#cards .done")
+            self.assertEqual(page.inner_text("#overview [data-section=Task] strong"), "1 / 1")
             page.click("#cards .edit")
             page.wait_for_selector("#cards .editable:not(.done)")
             page.click("#cards .edit")
@@ -186,6 +211,7 @@ class Library(TestCase):
             self.assertEqual(page.inner_text("#all"), "转写全文")
             self.assertEqual(page.input_value("#query"), "Fri")
             self.assertAlmostEqual(page.evaluate("audio.currentTime"), 5, places=1)
+            self.assertNotIn("interrupted", page.inner_text("#status"))
             page.click("#theme")
             page.click("#high")
             page.set_viewport_size({"width": 375, "height": 800})
@@ -524,3 +550,24 @@ class Library(TestCase):
             self.assertEqual(len(result), 1)
         with self.assertRaises(ValueError):
             stream_notes([event('{"notes":[]}')], {}, "")
+
+    def test_model_inventory_without_loading_weights(self):
+        from app import MODEL
+        from io import BytesIO
+        import json
+
+        root = Path(self.tmp.name)
+        with patch.dict(os.environ, ECHO_ASR=str(root)), patch("app.build_opener") as opener:
+            client = opener.return_value
+            client.open.side_effect = OSError()
+            result = self.c.get("/local-models").json
+            self.assertEqual((result["whisper"], result["ollama"]), ("incomplete", "offline"))
+            self.assertNotIn(str(root), str(result))
+            for name in ("config.json", "tokenizer.json", "model.bin"):
+                (root / name).touch()
+            client.open.side_effect = [BytesIO(b'{"models":[]}'),
+                BytesIO(json.dumps({"models":[{"name":MODEL}]}).encode())]
+            self.assertEqual(self.c.get("/local-models").json["ollama"], "missing")
+            result = self.c.get("/local-models").json
+            self.assertEqual((result["whisper"], result["ollama"]), ("installed", "installed"))
+            client.open.assert_called_with("http://127.0.0.1:11434/api/tags", timeout=2)

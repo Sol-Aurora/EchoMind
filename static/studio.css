@@ -1,0 +1,109 @@
+/* Library and first session */
+#health { gap:8px; font-size:12px; border:1px solid var(--edge); border-radius:24px; min-height:32px; padding:6px 12px; margin-right:8px }
+#health i { width:8px; height:8px; border-radius:50%; background:var(--muted); box-shadow:0 0 0 4px var(--hover) }
+#health[data-state=installed] i { background:#169574 }
+#health[data-state=review] i { background:#db9122 }
+#models .modelRow { display:grid; grid-template-columns:1fr auto; gap:8px; padding:16px; margin-bottom:12px; background:var(--side); border-radius:14px }
+.modelRow span { color:var(--accent); font-weight:600; font-size:13px }
+.modelRow code,.modelRow p { grid-column:1/-1; overflow-wrap:anywhere; font-size:14px; color:var(--muted) }
+#recheck { margin-top:18px; width:100% }
+#library button small { display:block; color:var(--muted); font-size:12px; font-weight:400; margin-top:3px; overflow:hidden; text-overflow:ellipsis }
+#empty { margin:clamp(8px,4vh,54px) auto 0; max-width:850px; padding:0 0 32px }
+.welcome { border:1px solid var(--edge); border-radius:28px; overflow:hidden; padding:20px 0 34px;
+  background:radial-gradient(ellipse at 90% 20%,var(--aqua),transparent 62%),linear-gradient(135deg,var(--sky),var(--side)) }
+.welcome .art { height:154px }
+.welcome .art img { border-radius:20px }
+.welcome h1 { font-size:clamp(30px,3.6vw,48px); letter-spacing:-.045em; padding:0 20px }
+#empty .welcome p { margin:14px auto 0; max-width:510px; padding-inline:20px; line-height:1.65 }
+.entryGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin:20px 0 28px }
+#empty .entryGrid button { flex-direction:column; text-align:left; align-items:flex-start; justify-content:flex-start;
+  padding:21px; border-radius:18px; border:1px solid var(--edge); background:var(--bg); box-shadow:var(--shadow); gap:5px }
+#empty .entryGrid button:hover { border-color:var(--bar); background:var(--side); transform:translateY(-2px) }
+.entryGrid button>span { width:41px; height:41px; display:grid; place-items:center; border-radius:13px; background:var(--tint); color:var(--accent); margin-bottom:10px }
+.entryGrid svg { width:22px; height:22px }
+.entryGrid strong { font-size:16px; letter-spacing:-.02em }
+.entryGrid small { font-weight:400 }
+#micStart span { color:var(--danger); background:color-mix(in srgb,var(--danger) 11%,transparent) }
+#try span { color:#117e66; background:#dcf7ee }
+.tip { display:flex; align-items:center; justify-content:center; gap:7px; margin:0 auto 9px; font-size:14px }
+.tip svg { color:var(--accent) }
+
+/* Meeting navigation and source cards */
+.deck { box-shadow:0 6px 22px #31216309 }
+#overview { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:16px }
+#overview button { padding:13px 16px; justify-content:space-between; border:1px solid var(--edge); border-radius:14px; gap:6px }
+#overview span { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted) }
+#overview strong { color:var(--ink); font-size:18px; font-variant-numeric:tabular-nums; white-space:nowrap }
+#overview button:disabled { cursor:default; opacity:.65; background:var(--side) }
+#overview svg { color:var(--accent) }
+#overview [data-section=Task] svg { color:var(--action) }
+#overview [data-section=Decision] svg { color:#169574 }
+#cards { grid-template-columns:minmax(0,1fr) }
+#cards button[data-source] { position:relative; border-radius:16px; box-shadow:0 2px 7px #1d245006 }
+#cards button[data-source]>div { min-width:0 }
+#cards button:is(.Decision,.Task,.Action):before { content:""; position:absolute; left:0; top:22px; height:28px; border-radius:0 4px 4px 0; width:3px; background:#dfa431 }
+#cards button.Decision:before { background:#19a988 }
+#cards button[data-source].playing { background:var(--sky); border-color:var(--accent) }
+#cards h3 { display:flex; align-items:center; gap:14px; margin:16px 0 2px }
+#cards h3:after { content:""; flex:1; height:1px; background:var(--edge) }
+#cards p { font-size:14px; line-height:1.6; margin-top:12px }
+#cards .done button[data-source]:before { background:var(--edge) }
+:root[data-theme=dark] #cards .Decision b { background:#153d39; color:#88ebcd }
+
+/* Local microphone history */
+#signal { width:100%; display:flex; height:68px; align-items:center; justify-content:center; gap:clamp(1px,.38vw,4px) }
+#signal i { flex:1; max-width:4px; border-radius:8px; background:var(--bar); min-height:3px }
+#studio[data-state=recording] #signal i { background:var(--accent) }
+#studio[data-state=paused] #signal { opacity:.45 }
+.recorder { padding:24px 18px; gap:14px }
+.recorder meter { position:absolute; width:1px; height:1px; clip-path:inset(50%) }
+#state { padding:5px 12px; background:var(--bg); border-radius:18px; font-weight:550 }
+#draft p { line-height:1.65; padding:10px 0 }
+@media (max-width:1050px) {
+  #overview button { flex-direction:column; padding:10px 6px }
+  #overview span { font-size:12px }
+  #empty .entryGrid button { padding:16px }
+}
+@media (max-width:960px) {
+  #health span { display:none }
+  #health { margin:0; min-width:32px; padding:8px }
+}
+@media (max-width:760px) {
+  #empty { margin-top:0 }
+  .welcome .art { height:116px }
+  .welcome { padding:8px 0 24px }
+  .welcome .art img { width:50px; height:50px; border-radius:15px }
+  #empty .welcome p { font-size:14px }
+  #overview { gap:6px }
+}
+@media (max-width:620px) {
+  .entryGrid { grid-template-columns:1fr; gap:10px; margin:14px 0 22px }
+  #empty .entryGrid button { display:grid; grid-template-columns:auto 1fr; gap:2px 14px; padding:14px 16px }
+  .entryGrid button>span { grid-row:span 2; align-self:center; margin:0 }
+  .tip { text-align:left; align-items:flex-start; font-size:13px }
+  .tip svg { margin-top:2px }
+  #overview svg { display:none }
+  #overview span { line-height:1.25; min-height:30px }
+  #overview button { padding:7px 4px; gap:1px }
+  #overview strong { font-size:15px }
+}
+@media (max-width:510px) {
+  .crumb { font-size:0 }
+  #health { min-height:36px; min-width:36px }
+  #cards p { font-size:13px }
+  #models { padding:19px }
+}
+@media (max-width:380px) {
+  header { gap:1px; padding-inline:6px }
+  #save svg { display:none }
+  #overview span { font-size:11px }
+}
+
+#home { font:inherit; letter-spacing:inherit; padding:0; gap:11px }
+#home:hover { background:transparent; color:var(--accent) }
+#health svg { display:none }
+@media (max-width:960px) {
+  #health { position:relative; border:0; border-radius:10px; color:var(--muted) }
+  #health svg { display:block }
+  #health i { position:absolute; right:4px; top:5px; width:7px; height:7px; box-shadow:0 0 0 2px var(--bg) }
+}

@@ -33,6 +33,12 @@ For transcripts longer than 15 minutes, the timeline shows speech coverage inste
 
 Search meetings by title or filter the current view by text. Open **…** to rename or delete a meeting.
 
+## Find your way around
+
+Select the EchoMind logo to return home. Try the sample to explore playback without installing any models. Open **Local models** in the header to check Whisper files and the configured Ollama model. A named Whisper cache can appear as unverified. The check does not run inference.
+
+After generating notes, use the overview to jump to decisions, track completed tasks or review open questions. The recording panel displays about seven seconds of recent microphone levels. Pausing recording freezes the display.
+
 ## Record and review
 
 Choose **Record**, enter a title, then select **Start recording** and grant microphone access. Get consent first. A browser supporting MediaRecorder can capture audio on localhost. An AudioWorklet streams six-second blocks to local Whisper for a provisional transcript. Partial words and missed blocks are possible. Pause or stop at any time. For important recordings, download a copy before closing the tab.

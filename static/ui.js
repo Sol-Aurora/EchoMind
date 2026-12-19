@@ -93,6 +93,12 @@ function library(hits = null) {
       excerpt.textContent = hit.text;
       name.append(excerpt);
     }
+    if (!hit) {
+      const date = document.createElement("small");
+      date.textContent = new Date(m.created.replace(" ", "T") + "Z").toLocaleDateString(
+        chinese ? "zh-CN" : "en-US", {month:"short", day:"numeric", year:"numeric"});
+      name.append(date);
+    }
     b.title = m.title;
     b.append(icon("wave"), name);
     b.setAttribute("aria-pressed", m.id === current?.id);
@@ -231,7 +237,7 @@ function view(next, keepSearch = false) {
   for (const k of ["all", "high", "notes", "tasks", "answers"])
     el(k).setAttribute("aria-pressed", k === mode);
   const hints = {
-    tasks:
+    tasks: current.notes.some(n => n.kind === "Task") ? "Select a task to hear its source. Use the checkbox to mark it complete." :
       "Generate AI notes to extract tasks. Verify owners and dates against the recording.",
     answers: "Ask a question to find supporting clips.",
     high: "Rule-based suggestions · Select a quote to play it.",
@@ -284,6 +290,7 @@ function render() {
   const pattern = term && new RegExp("(" + term.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&") + ")", "iu");
   matchIndex = -1;
   let matches = 0;
+  window.drawOverview?.();
   const list = el("cards");
   list.replaceChildren();
   const order = ["Decision", "Task", "Question", "Note"];
@@ -309,6 +316,7 @@ function render() {
     if (mode === "notes" && item.kind !== lastKind) {
       const heading = document.createElement("h3");
       heading.textContent = tr(({Decision:"Decisions", Task:"Tasks", Question:"Open questions", Note:"Key points"})[item.kind] || "Key points");
+      heading.dataset.kind = item.kind;
       list.append(heading);
       lastKind = item.kind;
     }
@@ -337,7 +345,7 @@ function render() {
       }
       end = r.end;
       audio.currentTime = r.start;
-      audio.play();
+      playAudio();
       tick();
     };
     appendCard(list, b, item, r);
@@ -385,6 +393,11 @@ async function upload(data, path = "") {
   });
   await showImports();
 }
+el("home").onclick = () => {
+  toggleShelf(false);
+  el("filter").value = "";
+  select(null);
+};
 el("demo").onclick = () => upload(new URLSearchParams({ demo: "1" }));
 el("try").onclick = () => el("demo").click();
 el("start").onclick = () => el("add").click();
@@ -548,6 +561,7 @@ el("filter").oninput = () => library();
 el("query").oninput = render;
 function localize() {
   translateTemplate();
+  window.refreshModelLabels?.();
   drawAnalysis();
   updateFile();
   library();

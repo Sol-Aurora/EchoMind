@@ -132,6 +132,7 @@ window.addEventListener("pagehide", () => { if (session) releaseMic(session); })
 el("record").onclick = el("micStart").onclick = () => {
   audio.pause();
   toggleShelf(false);
+  resetSignal();
   el("timer").textContent = "00:00";
   el("recordTitle").value = el("studioError").textContent = "";
   el("draft").replaceChildren();
@@ -215,7 +216,10 @@ el("begin").onclick = async () => {
       el("timer").textContent = clock((s.elapsed + performance.now() - s.started) / 1000).padStart(5,"0");
       if (s.analyser) {
         s.analyser.getFloatTimeDomainData(s.values);
-        el("level").value = Math.min(1, Math.max(...s.values.map(Math.abs)) * 3);
+        let power = 0;
+        for (const sample of s.values) power += sample * sample;
+        el("level").value = Math.min(1, Math.sqrt(power / s.values.length) * 2);
+        pushLevel(el("level").value);
       }
     }, 120);
   } catch (error) {

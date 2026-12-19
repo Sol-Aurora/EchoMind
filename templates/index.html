@@ -12,10 +12,12 @@
     <script defer src="/static/ui.js"></script>
     <link rel="stylesheet" href="/static/workspace.css" />
     <script defer src="/static/workspace.js"></script>
+    <link rel="stylesheet" href="/static/studio.css">
+    <script defer src="/static/studio.js"></script>
   </head>
   <body>
     <aside id="side">
-      <div class="brand"><img src="/static/mark.svg" alt="" width="34" height="34">EchoMind
+      <div class="brand"><button id="home" aria-label="Home"><img src="/static/mark.svg" alt="" width="34" height="34">EchoMind</button>
         <button id="menu" data-icon="list" aria-expanded="false" aria-controls="shelf">Meetings</button>
       </div>
       <div id="shelf">
@@ -41,6 +43,7 @@
     <main>
       <header>
         <div class="crumb" data-icon="folder">Meeting library</div>
+        <button id="health" data-icon="spark" aria-label="Local models" aria-haspopup="dialog"><i></i><span>Local models</span></button>
         <button id="theme" aria-label="Switch theme"></button>
         <button id="language" type="button">中文</button>
         <div id="tools" hidden>
@@ -57,14 +60,17 @@
       <div class="page">
         <p id="status" role="status"></p>
         <section id="empty" hidden>
-          <div class="art" aria-hidden="true"><img src="/static/mark.svg" alt="" width="72" height="72"></div>
-          <h1>From audio to evidence.</h1>
-          <p>Import a recording or load the 12-second sample. Select any note to hear its source.</p>
-          <div class="actions">
-            <button id="micStart"><i></i>Record</button>
-            <button id="start" class="primary" data-icon="upload">Import recording</button>
-            <button id="try" data-icon="sample">Try the sample</button>
+          <div class="welcome">
+            <div class="art" aria-hidden="true"><img src="/static/mark.svg" alt="" width="64" height="64"></div>
+            <h1>From audio to evidence.</h1>
+            <p>Find a decision, check who owns a task and replay the exact moment it came up.</p>
           </div>
+          <div class="entryGrid">
+            <button id="micStart"><span data-icon="wave"></span><strong>Record meeting</strong><small>See a live draft as you speak.</small></button>
+            <button id="start"><span data-icon="upload"></span><strong>Import recording</strong><small>Drop a file or browse this device.</small></button>
+            <button id="try"><span data-icon="sample"></span><strong>Try the sample</strong><small>12 seconds · No setup needed</small></button>
+          </div>
+          <div class="tip" data-icon="bolt"><span>New here? Open the sample and select a highlight to hear the original clip.</span></div>
           <small>Drop audio here · WAV, MP3, M4A, OGG, WebM</small>
         </section>
         <section id="meeting" hidden>
@@ -89,6 +95,11 @@
               <button id="speed" aria-label="Playback speed">1×</button>
               <button id="mute" aria-label="Mute"></button>
             </div>
+          </div>
+          <div id="overview" hidden>
+            <button data-section="Decision"><span data-icon="bolt">Decisions</span><strong></strong></button>
+            <button data-section="Task"><span data-icon="check">Tasks completed</span><strong></strong></button>
+            <button data-section="Question"><span data-icon="chat">Open questions</span><strong></strong></button>
           </div>
           <nav>
             <button id="high" data-icon="bolt">Highlights</button>
@@ -181,6 +192,7 @@
       <input id="recordTitle" placeholder="Meeting title" maxlength="120" aria-label="Meeting title">
       <div class="recorder">
         <time id="timer">00:00</time>
+        <div id="signal" aria-hidden="true"></div>
         <meter id="level" min="0" max="1" value="0" aria-label="Microphone level"></meter>
         <small id="state" role="status"></small>
       </div>
@@ -219,6 +231,13 @@
       <button data-fmt="md">Markdown <small>.md</small></button>
       <button data-fmt="txt"><span>Plain text</span><small>.txt</small></button>
       <p id="exportError" role="alert"></p>
+    </dialog>
+    <dialog id="models" aria-labelledby="modelTitle">
+      <div class="dialogHeading"><h2 id="modelTitle">Local models</h2><button id="closeModels" aria-label="Close">×</button></div>
+      <div class="modelRow"><strong>Whisper</strong><span id="asrState"></span><p id="asrTip"></p></div>
+      <div class="modelRow"><strong>Ollama</strong><span id="llmState"></span><code id="modelName"></code><p id="llmTip"></p></div>
+      <small>Checks installed files only. No inference or downloads.</small>
+      <button id="recheck" class="primary">Check again</button>
     </dialog>
   </body>
 </html>

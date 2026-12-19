@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added a guided home screen, meeting overview shortcuts, recent microphone levels and a bilingual local model installation check.
+- Suppressed expected playback interruptions when pausing or changing clips during startup.
+
+
 - Preview validated notes as they arrive, track elapsed time and batch progress, cancel analysis and retry failed requests.
 - Highlight matches and move through results using Enter and Shift+Enter.
 - On a synthetic Mandarin clip, Qwen2.5 1.5B returned the first preview after 10.00 seconds and finished after 15.97 seconds. A separate local cancellation test preserved prior notes and released the worker after the first preview.
