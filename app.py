@@ -5,7 +5,8 @@ from contextlib import closing, contextmanager
 from uuid import uuid4
 from functools import lru_cache
 from pathlib import Path
-from io import BytesIO
+from io import BufferedReader, RawIOBase
+from shutil import copyfileobj
 from urllib.request import build_opener, ProxyHandler, Request, HTTPRedirectHandler
 from flask import Flask, request, abort, Response, render_template
 import re
@@ -29,13 +30,17 @@ MODEL = os.getenv("ECHO_LLM", "qwen2.5:1.5b")
 def database():
     path = app.config["DATABASE"]
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with closing(sqlite3.connect(path)) as db, db:
+    with closing(sqlite3.connect(path, timeout=30)) as db, db:
         db.row_factory = sqlite3.Row
+        db.execute('PRAGMA foreign_keys=ON')
         db.execute("""CREATE TABLE IF NOT EXISTS meetings(
         id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,
         audio BLOB,mime TEXT,rows TEXT,notes TEXT DEFAULT '[]')""")
         db.execute("""CREATE TABLE IF NOT EXISTS imports(
             token TEXT PRIMARY KEY,title TEXT,audio BLOB,mime TEXT)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS import_languages(
+            token TEXT PRIMARY KEY REFERENCES imports(token) ON DELETE CASCADE,
+            language TEXT NOT NULL)""")
         yield db
 
 
@@ -95,6 +100,12 @@ def library():
     return query("SELECT id,title,created FROM meetings ORDER BY id DESC")
 
 
+def speech_language(value):
+    if value not in ("auto", "en", "zh"):
+        abort(400)
+    return None if value == "auto" else value
+
+
 preview_lock = Lock()
 
 
@@ -109,18 +120,19 @@ def preview():
         return {"error": "Preview busy"}, 429
     try:
         data = request.get_data()
-        return jobs.pool.submit(preview_text, data).result()
+        language = speech_language(request.args.get("speech", "auto"))
+        return jobs.pool.submit(preview_text, data, language).result()
     finally:
         preview_lock.release()
 
 
-def preview_text(data):
+def preview_text(data, language=None):
     import numpy as np
     samples = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768
     if np.max(np.abs(samples)) < 0.005:
         return {"text": ""}
     try:
-        rows = transcribe(samples, os.getenv("ECHO_ASR", "base"))
+        rows = transcribe(samples, os.getenv("ECHO_ASR", "base"), language=language)
         return {"text": " ".join(r["text"].strip() for r in rows)}
     except Exception:
         return {"error": "Preview unavailable"}, 503
@@ -149,6 +161,7 @@ def create():
         rows = json.loads((ROOT / "demo.json").read_text(encoding="utf8"))
         title, mime = "Weekly release review", "audio/wav"
     else:
+        language = speech_language(request.form.get("speech", "auto"))
         f = request.files.get("audio")
         if not f:
             abort(400)
@@ -163,15 +176,24 @@ def create():
         if not mime:
             abort(415)
         title = (request.form.get("title", "").strip() or Path(f.filename).stem)[:120]
-        data = f.read()
         if request.headers.get("Prefer") == "respond-async":
             token = uuid4().hex
-            query("INSERT INTO imports VALUES(?,?,?,?)", (token, title, data, mime))
+            size = f.stream.seek(0, os.SEEK_END)
+            f.stream.seek(0)
+            with database() as db:
+                row = db.execute("INSERT INTO imports VALUES(?,?,zeroblob(?),?)",
+                                 (token, title, size, mime))
+                with db.blobopen("imports", "audio", row.lastrowid) as dest:
+                    copyfileobj(f.stream, dest, length=AUDIO_BLOCK)
+                    if dest.tell() != size:
+                        raise OSError("Incomplete upload")
+                if language:
+                    db.execute("INSERT INTO import_languages VALUES(?,?)", (token, language))
             result = retry_import(token)
             if result[1] != 202:
                 discard_import(token)
             return result
-        return process_audio(title, data, mime, lambda _: None)
+        return process_audio(title, f.stream, mime, lambda _: None, language=language)
     return store_audio(title, data, mime, rows)
 
 
@@ -204,18 +226,65 @@ def discard_import(token):
     return "", 204
 
 
-def resume_import(token, progress):
-    rows = query("SELECT title,audio AS data,mime FROM imports WHERE token=?", (token,))
-    if not rows:
-        return {"error": "Import cancelled."}
-    return process_audio(**rows[0], progress=progress, token=token)
+AUDIO_BLOCK = 256 * 1024
 
 
 class Cancelled(Exception):
     pass
 
 
-def process_audio(title, data, mime, progress, token=None):
+class PendingAudio(RawIOBase):
+    """Seekable decoder input without a read lock during model inference."""
+
+    def __init__(self, db, token, row):
+        self.db, self.token = db, token
+        self.rowid, self.size, self.pos = row["rowid"], row["size"], 0
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def seek(self, offset, whence=os.SEEK_SET):
+        base = {os.SEEK_SET: 0, os.SEEK_CUR: self.pos, os.SEEK_END: self.size}
+        if whence not in base or base[whence] + offset < 0:
+            raise ValueError("Invalid audio offset")
+        self.pos = base[whence] + offset
+        return self.pos
+
+    def readinto(self, buffer):
+        if self.pos >= self.size:
+            return 0
+        try:
+            with self.db.blobopen("imports", "audio", self.rowid, readonly=True) as src:
+                # A discarded import's rowid can be reused before the next read.
+                if not self.db.execute("SELECT 1 FROM imports WHERE rowid=? AND token=?",
+                                       (self.rowid, self.token)).fetchone():
+                    raise Cancelled
+                src.seek(self.pos)
+                data = src.read(min(len(buffer), AUDIO_BLOCK))
+        except sqlite3.OperationalError:
+            if not self.db.execute("SELECT 1 FROM imports WHERE token=?", (self.token,)).fetchone():
+                raise Cancelled
+            raise
+        buffer[:len(data)] = data
+        self.pos += len(data)
+        return len(data)
+
+
+def resume_import(token, progress):
+    with database() as db:
+        row = db.execute("""SELECT imports.rowid,title,length(audio) AS size,mime,language
+                            FROM imports LEFT JOIN import_languages USING(token) WHERE token=?""",
+                         (token,)).fetchone()
+        if not row:
+            return {"error": "Import cancelled."}
+        with BufferedReader(PendingAudio(db, token, row), AUDIO_BLOCK) as stream:
+            return process_audio(row["title"], stream, row["mime"], progress, token, row["language"])
+
+
+def process_audio(title, data, mime, progress, token=None, language=None):
     def report(state):
         if token and not query("SELECT 1 FROM imports WHERE token=?", (token,)):
             raise Cancelled
@@ -223,7 +292,7 @@ def process_audio(title, data, mime, progress, token=None):
 
     try:
         report("Loading Whisper")
-        rows = transcribe(BytesIO(data), os.getenv("ECHO_ASR", "base"), report)
+        rows = transcribe(data, os.getenv("ECHO_ASR", "base"), report, language)
     except Cancelled:
         return {"error": "Import cancelled."}, 409
     except Exception:
@@ -240,13 +309,35 @@ def store_audio(title, data, mime, rows, token=None):
     except ValueError:
         return {"error": "No usable speech detected."}, 422
     with database() as db:
-        # Claim the pending recording and publish it atomically.
-        if token and not db.execute("DELETE FROM imports WHERE token=?", (token,)).rowcount:
-            return {"error": "Import cancelled."}, 409
+        if token:
+            # Freeze the source and destination in the same transaction.
+            db.execute("BEGIN IMMEDIATE")
+            pending = db.execute("SELECT rowid,length(audio) AS size FROM imports WHERE token=?",
+                                 (token,)).fetchone()
+            if not pending:
+                return {"error": "Import cancelled."}, 409
+            size = pending["size"]
+        elif hasattr(data, "seek"):
+            size = data.seek(0, os.SEEK_END)
+            data.seek(0)
+        else:
+            size = len(data)
         cursor = db.execute(
-            "INSERT INTO meetings(title,audio,mime,rows) VALUES(?,?,?,?)",
-            (title, data, mime, json.dumps(segments)),
+            "INSERT INTO meetings(title,audio,mime,rows) VALUES(?,zeroblob(?),?,?)",
+            (title, size, mime, json.dumps(segments)),
         )
+        with db.blobopen("meetings", "audio", cursor.lastrowid) as dest:
+            if token:
+                with db.blobopen("imports", "audio", pending["rowid"], readonly=True) as src:
+                    copyfileobj(src, dest, length=AUDIO_BLOCK)
+            elif hasattr(data, "read"):
+                copyfileobj(data, dest, length=AUDIO_BLOCK)
+            else:
+                dest.write(data)
+            if dest.tell() != size:
+                raise OSError("Incomplete audio transfer")
+        if token:
+            db.execute("DELETE FROM imports WHERE token=?", (token,))
         return {"id": cursor.lastrowid}, 201
 
 
@@ -281,12 +372,12 @@ def audio(key):
 
     def chunks():
         with database() as db:
-            for offset in range(start, end, 256 * 1024):
+            for offset in range(start, end, AUDIO_BLOCK):
                 # Release the read lock before waiting for the audio player.
                 try:
                     with db.blobopen("meetings", "audio", key, readonly=True) as blob:
                         blob.seek(offset)
-                        data = blob.read(min(256 * 1024, end - offset))
+                        data = blob.read(min(AUDIO_BLOCK, end - offset))
                 except sqlite3.OperationalError:
                     if not db.execute("SELECT 1 FROM meetings WHERE id=?", (key,)).fetchone():
                         return

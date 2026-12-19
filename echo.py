@@ -31,12 +31,12 @@ def review(rows):
     return sorted(result, key=lambda r: r["start"])
 
 
-def transcribe(audio, model, progress=lambda _: None):
+def transcribe(audio, model, progress=lambda _: None, language=None):
     from faster_whisper import WhisperModel
 
     engine = WhisperModel(model, device="cpu", compute_type="int8")
     source = str(audio) if isinstance(audio, Path) else audio
-    segments, info = engine.transcribe(source, word_timestamps=True)
+    segments, info = engine.transcribe(source, word_timestamps=True, language=language)
     rows = []
     for s in segments:
         rows.append(dict(text=s.text, start=s.start, end=s.end))

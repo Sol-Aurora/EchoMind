@@ -1,10 +1,14 @@
 # EchoMind
 
-[简体中文](README.zh-CN.md) · [v0.1.0 notes](RELEASE.md)
+[简体中文](README.zh-CN.md) · [v0.2.0 preview](RELEASE-0.2.md) · [v0.1.0 notes](RELEASE.md)
 
 [Windows setup and project handoff](HANDOFF.md) · [Architecture](ARCHITECTURE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 Review a meeting by ear. Search the transcript, generate notes locally and select a note to hear the supporting audio.
+
+![Meeting overview with a decision, a task and timestamped quotes from the synthetic sample](library.png)
+
+The screenshot uses curated notes. Select a timestamp to check the original clip.
 
 ![Recording a synthetic meeting, checking the transcript and exporting minutes](walkthrough.gif)
 
@@ -40,6 +44,8 @@ Select the EchoMind logo to return home. Try the sample to explore playback with
 After generating notes, use the overview to jump to decisions, track completed tasks or review open questions. The recording panel displays about seven seconds of recent microphone levels. Pausing recording freezes the display.
 
 ## Record and review
+
+Choose **Spoken language** before recording or importing. Leave auto-detection on for unknown languages, or select English or Chinese when known. This setting affects transcription independently of the interface language. A pending upload keeps its selection on retry.
 
 Choose **Record**, enter a title, then select **Start recording** and grant microphone access. Get consent first. A browser supporting MediaRecorder can capture audio on localhost. An AudioWorklet streams six-second blocks to local Whisper for a provisional transcript. Partial words and missed blocks are possible. Pause or stop at any time. For important recordings, download a copy before closing the tab.
 
@@ -90,7 +96,9 @@ The web client requests asynchronous inference. One in-process worker processes 
 
 ## Docker Compose
 
-From the repository root with Docker Compose v2 installed, run
+If the native app already uses port 5050, set `$env:ECHO_WEB_PORT = "5051"` in PowerShell before starting Compose and open [port 5051](http://127.0.0.1:5051). The web health check only verifies the application endpoint. Check the sidecar separately in **Local models**.
+
+From the repository root with Docker Compose installed, run
 
 ```sh
 docker compose up -d --build

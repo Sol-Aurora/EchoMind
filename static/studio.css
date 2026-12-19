@@ -107,3 +107,6 @@
   #health svg { display:block }
   #health i { position:absolute; right:4px; top:5px; width:7px; height:7px; box-shadow:0 0 0 2px var(--bg) }
 }
+
+label.speechChoice { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin:14px 0; font-size:14px }
+.speechChoice select { background:var(--bg); color:var(--ink); border:1px solid var(--edge); padding:8px 12px; border-radius:10px; font:inherit }

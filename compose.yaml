@@ -2,7 +2,13 @@ services:
   web:
     build: .
     ports:
-      - "127.0.0.1:5050:5050"
+      - "127.0.0.1:${ECHO_WEB_PORT:-5050}:5050"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5050/', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     volumes:
       - meetings:/app/instance
       - models:/home/echo/.cache

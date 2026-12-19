@@ -157,6 +157,9 @@
       <form>
         <h2 id="import-title">Import recording</h2>
         <label>Meeting title<input name="title" maxlength="120" placeholder="Use filename"></label>
+        <label class="speechChoice">Spoken language
+          <select id="fileSpeech" name="speech"><option value="auto">Auto-detect</option><option value="en">English</option><option value="zh">中文</option></select>
+        </label>
         <label class="drop" data-icon="upload">
           <strong id="fileName"></strong>
           <span>Recording · up to 63 MB</span>
@@ -190,6 +193,9 @@
         <button id="closeStudio" aria-label="Close">×</button>
       </div>
       <input id="recordTitle" placeholder="Meeting title" maxlength="120" aria-label="Meeting title">
+      <label class="speechChoice">Spoken language
+        <select id="micSpeech" name="speech"><option value="auto">Auto-detect</option><option value="en">English</option><option value="zh">中文</option></select>
+      </label>
       <div class="recorder">
         <time id="timer">00:00</time>
         <div id="signal" aria-hidden="true"></div>

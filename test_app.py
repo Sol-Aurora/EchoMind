@@ -317,7 +317,7 @@ class Library(TestCase):
         with patch.object(pool, "submit"), patch("jobs.jobs", {}):
             with open("demo.wav", "rb") as audio:
                 response = self.c.post(
-                    "/meetings", data={"audio": audio},
+                    "/meetings", data={"audio": audio, "speech":"en"},
                     headers={**self.h, "Prefer": "respond-async"},
                 )
             token = response.json["job"]
@@ -329,10 +329,18 @@ class Library(TestCase):
             self.c.post(path, headers=self.h)
             pool.submit(lambda: None).result(timeout=5)
             self.assertEqual(self.c.get("/meetings").json, [])
-            model.return_value = [dict(start=4, end=8, text="We agreed.")]
+            def inspect_stream(stream, *args):
+                self.assertEqual(stream.read(4), b"RIFF")
+                stream.seek(-8, 2)
+                self.assertEqual(stream.read(), Path("demo.wav").read_bytes()[-8:])
+                return [dict(start=4, end=8, text="We agreed.")]
+            model.side_effect = inspect_stream
             self.c.post(path, headers=self.h)
             pool.submit(lambda: None).result(timeout=5)
-            self.assertEqual(model.call_args.args[0].read(4), b"RIFF")
+            self.assertTrue(model.call_args.args[0].closed)
+            self.assertEqual(model.call_args.args[-1], "en")
+            from app import query
+            self.assertFalse(query("SELECT * FROM import_languages"))
         self.assertEqual(self.c.post(path, headers=self.h).status_code, 404)
         self.assertEqual(self.c.get("/meetings/imports").json, [])
         self.assertEqual(len(self.c.get("/meetings").json), 1)
@@ -571,3 +579,45 @@ class Library(TestCase):
             result = self.c.get("/local-models").json
             self.assertEqual((result["whisper"], result["ollama"]), ("installed", "installed"))
             client.open.assert_called_with("http://127.0.0.1:11434/api/tags", timeout=2)
+
+    def test_discarded_stream_cannot_read_reused_row(self):
+        from app import database, PendingAudio, Cancelled
+
+        with database() as db:
+            db.execute("INSERT INTO imports VALUES('old','a',X'010203','audio/wav')")
+            row = db.execute("SELECT rowid,length(audio) AS size FROM imports").fetchone()
+            reader = PendingAudio(db, 'old', row)
+            self.assertEqual(reader.read(1), b'\x01')
+            db.execute("DELETE FROM imports")
+            db.execute("INSERT INTO imports VALUES('new','b',X'040506','audio/wav')")
+            with self.assertRaises(Cancelled):
+                reader.read(2)
+
+    def test_atomic_audio_copy_and_retry(self):
+        from app import query, resume_import, AUDIO_BLOCK
+
+        payload = b"a" * AUDIO_BLOCK + b"end"
+        query("INSERT INTO imports VALUES(?,?,?,?)", ("retry", "Demo", payload, "audio/wav"))
+        rows = [dict(start=0, end=1, text="Hello")]
+        with patch("app.transcribe", return_value=rows):
+            with patch("app.copyfileobj", side_effect=OSError("Write failed")):
+                with self.assertRaises(OSError):
+                    resume_import("retry", lambda _: None)
+            self.assertEqual(self.c.get("/meetings").json, [])
+            self.assertEqual(self.c.get("/meetings/imports").json[0]["token"], "retry")
+            self.assertEqual(resume_import("retry", lambda _: None)[1], 201)
+        self.assertEqual(self.c.get("/meetings/1/audio").data, payload)
+        self.assertEqual(self.c.get("/meetings/imports").json, [])
+
+    def test_spoken_language(self):
+        from io import BytesIO
+
+        with patch("app.transcribe", return_value=[dict(start=0, end=1, text="Test")]) as model:
+            for choice, expected in [("en", "en"), ("zh", "zh"), ("auto", None), ("bad", None)]:
+                res = self.c.post("/meetings", data={"speech":choice, "audio":(BytesIO(b"data"), "a.wav")}, headers=self.h)
+                if choice == "bad":
+                    self.assertEqual(res.status_code, 400)
+                else:
+                    self.assertEqual(res.status_code, 201)
+                    self.assertEqual(model.call_args.args[-1], expected)
+            self.assertEqual(model.call_count, 3)

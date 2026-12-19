@@ -11,4 +11,5 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install playwright -r requirements.txt && python -m playwright install --with-deps chromium
+      - run: docker compose config --quiet
       - run: python -m unittest

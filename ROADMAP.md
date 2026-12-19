@@ -1,5 +1,11 @@
 # Proposed work
 
+## v0.2.0 readiness
+
+Native playback, import recovery, language selection, local AI previews and search have been exercised. See [verification results](RELEASE-0.2.md). Remaining checks include full Compose inference, physical microphones and longer uninterrupted multilingual meetings.
+
+## Earlier milestones
+
 | Priority | Work | Acceptance check |
 | --- | --- | --- |
 | 1 | Windows and Compose verification | Import the sample, ask a question, replay a citation and reopen the meeting after restart. Record versions and peak memory. |

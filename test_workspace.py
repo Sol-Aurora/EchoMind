@@ -80,11 +80,13 @@ class Workspace(TestCase):
             page.click("#micStart")
             self.assertTrue(page.is_visible("#begin"))
             page.fill("#recordTitle", "Demo capture")
+            page.select_option("#micSpeech", "en")
             with patch("app.transcribe", return_value=[
                 dict(text="Welcome to the meeting.", start=0, end=2)
             ]):
                 page.click("#begin")
                 page.wait_for_selector("#draft p")
+                self.assertTrue(page.is_disabled("#micSpeech"))
                 page.wait_for_function("Array.from(document.querySelectorAll('#signal i')).some(bar => parseFloat(bar.style.height) > 5)")
                 if folder := os.getenv("CAPTURE_DIR"):
                     page.screenshot(path=Path(folder) / "mic.png")

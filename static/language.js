@@ -1,4 +1,5 @@
 const zh = new Map(Object.entries({
+  "Spoken language": "录音语言", "Auto-detect": "自动识别",
   "Home": "首页",
   "Select a task to hear its source. Use the checkbox to mark it complete.": "点击待办回听原音，勾选右侧方框标记完成。",
   "Local models": "本地模型", "Installed": "已安装", "Check again": "重新检测",

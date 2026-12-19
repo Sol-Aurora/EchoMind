@@ -98,6 +98,7 @@ let session;
 function studioState(state, message) {
   el("state").textContent = tr(message);
   studio.dataset.state = state;
+  el("micSpeech").disabled = state !== "idle";
   el("begin").hidden = state !== "idle";
   el("hold").hidden = el("finish").hidden = !["recording", "paused"].includes(state);
   el("hold").textContent = tr(state === "paused" ? "Resume" : "Pause");
@@ -132,6 +133,7 @@ window.addEventListener("pagehide", () => { if (session) releaseMic(session); })
 el("record").onclick = el("micStart").onclick = () => {
   audio.pause();
   toggleShelf(false);
+  el("micSpeech").value = "auto";
   resetSignal();
   el("timer").textContent = "00:00";
   el("recordTitle").value = el("studioError").textContent = "";
@@ -149,7 +151,7 @@ async function preview(s, data) {
   }
   s.previewing = true;
   try {
-    const response = await fetch("/meetings/preview", {
+    const response = await fetch("/meetings/preview?speech=" + s.language, {
       method:"POST", body:data, headers:{"Content-Type":"application/octet-stream", "X-Echo":"1"},
     });
     if (!response.ok) throw Error();
@@ -178,7 +180,7 @@ function stopCapture(s) {
   releaseMic(s);
 }
 el("begin").onclick = async () => {
-  const s = session = {parts:[], bytes:0, elapsed:0};
+  const s = session = {parts:[], bytes:0, elapsed:0, language:el("micSpeech").value};
   studioState("starting", "Waiting for microphone…");
   el("studioError").textContent = "";
   try {
@@ -267,6 +269,7 @@ el("commitAudio").onclick = async () => {
   const s = session;
   const data = new FormData();
   data.append("audio", s.file);
+  data.append("speech", s.language);
   data.append("title", el("recordTitle").value.trim() || s.file.name.split(".")[0]);
   studioState("saving", "Preparing transcript…");
   el("studioError").textContent = "";
