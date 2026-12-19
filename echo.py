@@ -5,14 +5,14 @@ from pathlib import Path
 
 
 def classify(text):
-    if re.search(r"[?？]|haven't decided|not decided|尚未决定", text, re.I):
+    if re.search(r"[?？]|haven't decided|not decided|尚未决定|尚未決定", text, re.I):
         return "Context"
     if re.search(
-        r"\b(we decided|we agreed|approved|the decision is)\b|决定|通过了", text, re.I
+        r"\b(we decided|we agreed|approved|the decision is)\b|决定|決定|通过了|通過了", text, re.I
     ):
         return "Decision"
     if re.search(
-        r"\b(action item|i'll|i will|will send|will update)\b|负责|我会", text, re.I
+        r"\b(action item|i'll|i will|will send|will update)\b|负责|負責|我会|我會", text, re.I
     ):
         return "Action"
     return "Context"

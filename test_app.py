@@ -177,7 +177,7 @@ class Library(TestCase):
             self.assertEqual(page.get_attribute("html", "lang"), "zh-CN")
             self.assertEqual(page.get_attribute("html", "data-theme"), "dark")
             with patch("app.transcribe", return_value=[
-                dict(start=0, end=3, text="<b>literal</b>")
+                dict(start=960, end=963, text="<b>literal</b>")
             ]):
                 page.evaluate("""() => {
                     const dataTransfer = new DataTransfer();
@@ -187,6 +187,9 @@ class Library(TestCase):
                 self.assertEqual(page.inner_text("#fileName"), "test.wav")
                 page.click("#submit")
                 page.get_by_text("<b>literal</b>", exact=True).wait_for()
+                self.assertEqual(page.locator("#wave i").count(), 144)
+                self.assertEqual(page.locator("#wave i").first.evaluate("bar => bar.style.height"), "5%")
+                self.assertGreater(float(page.locator("#wave i").last.evaluate("bar => parseFloat(bar.style.height)")), 5)
                 self.assertEqual(page.get_attribute("#all", "aria-pressed"), "true")
             b.close()
 
@@ -386,3 +389,61 @@ class Library(TestCase):
         self.assertEqual((assigned["owner"], assigned["due"]), ("小林", "周四"))
         unknown = task("我们负责在周三或周四发送发布说明。")
         self.assertEqual((unknown["owner"], unknown["due"]), ("", ""))
+
+    def test_bounded_batches(self):
+        from app import transcript_batches
+
+        rows = [{"text": "討論👋。新產品發布！" * 600}] + [{"text": "short"}] * 70
+        recovered = [""] * len(rows)
+        for batch in transcript_batches(rows):
+            self.assertLessEqual(len(batch), 32)
+            self.assertLessEqual(len("".join(f"[{i}] {s}\n" for i, s in batch.items()).encode()), 2400)
+            for source, piece in batch.items():
+                recovered[source] += piece
+        self.assertEqual(recovered, [row["text"] for row in rows])
+
+    def test_long_meeting_retry_and_citations(self):
+        from app import store_audio
+
+        rows = [dict(start=i*60, end=i*60+10, text="更新") for i in range(65)]
+        rows[-1]["text"] = "我們決定星期五發布新產品。"
+        store_audio("Long", b"data", "audio/wav", rows)
+        path = "/meetings/1/summary"
+        with patch("app.infer", side_effect=[[dict(source=0, text="partial")], OSError()]):
+            self.assertEqual(self.c.post(path, headers=self.h).status_code, 503)
+        self.assertEqual(self.c.get("/meetings/1").json["notes"], [])
+        with patch("app.infer", side_effect=[[], [], [dict(source=64, text="星期五")]]) as model:
+            self.assertEqual(self.c.post(path, headers=self.h).status_code, 200)
+            self.assertEqual(model.call_args.args[0], {64: "我们决定星期五发布新产品。"})
+        meeting = self.c.get("/meetings/1").json
+        row = meeting["rows"][meeting["notes"][0]["source"]]
+        self.assertEqual((row["text"], row["start"], row["kind"]), (rows[-1]["text"], 3840, "Decision"))
+
+    def test_audio_stream_ranges(self):
+        from app import store_audio
+
+        data = bytes(range(256)) * 3000
+        store_audio("Audio", data, "audio/wav", [dict(start=0, end=1, text="Test")])
+        url = "/meetings/1/audio"
+        self.assertEqual(self.c.head(url).content_length, len(data))
+        response = self.c.get(url, buffered=False)
+        chunks = list(response.response)
+        self.assertLessEqual(max(map(len, chunks)), 256 * 1024)
+        self.assertEqual(b"".join(chunks), data)
+        for spec, expected in [("5-300005", data[5:300006]), ("-7", data[-7:]), ("767998-", data[-2:])]:
+            res = self.c.get(url, headers={"Range": "bytes=" + spec})
+            self.assertEqual((res.status_code, res.content_length, res.data), (206, len(expected), expected))
+        res = self.c.get(url, headers={"Range": "bytes=768000-"})
+        self.assertEqual((res.status_code, res.headers["Content-Range"]), (416, "bytes */768000"))
+
+    def test_recover_unique_citation_and_ignore_generic_weekday(self):
+        from app import validate_notes
+
+        rows = {5: "谢谢。", 31: "我们决定星期五发布新产品。", 32: "小林负责在星期四发送会议记录。"}
+        wrong = dict(source=5, text="星期五发布新产品")
+        other = dict(source=32, text=rows[32])
+        answers = validate_notes([wrong, other], rows, "星期几发布新产品？")
+        self.assertEqual([n["source"] for n in answers], [31])
+        self.assertEqual(validate_notes([wrong], rows, "")[0]["source"], 31)
+        rows[30] = rows[31]
+        self.assertEqual(validate_notes([wrong], rows, ""), [])

@@ -139,9 +139,35 @@ async function select(id) {
   audio.src = "/meetings/" + id + "/audio";
   audio.load();
   el("wave").replaceChildren();
-  drawWave(audio.src, v);
+  // Long recordings use the transcript timeline without decoding another audio copy.
+  if (m.rows.at(-1)?.end > 900) {
+    decodedDuration = m.rows.reduce((last, row) => Math.max(last, row.end), 0);
+    drawActivity(m.rows, decodedDuration);
+    syncPlayer();
+  } else {
+    drawWave(audio.src, v);
+  }
   view(m.notes.length ? "notes" :
     m.rows.some((row) => row.kind !== "Context") ? "high" : "all");
+}
+function drawActivity(rows, duration) {
+  // Show transcript coverage in each time bin, independent of recording volume.
+  const bins = new Float32Array(144);
+  const step = duration / bins.length;
+  let covered = 0;
+  for (const row of rows) {
+    const start = Math.max(row.start, covered);
+    if (start >= row.end) continue;
+    for (let i = Math.floor(start / step); i < bins.length && i * step < row.end; i++) {
+      bins[i] += (Math.min(row.end, (i + 1) * step) - Math.max(start, i * step)) / step;
+    }
+    covered = Math.max(covered, row.end);
+  }
+  for (const fraction of bins) {
+    const bar = document.createElement("i");
+    bar.style.height = (5 + 75 * fraction) + "%";
+    el("wave").append(bar);
+  }
 }
 async function drawWave(url, v) {
   try {

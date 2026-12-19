@@ -3,10 +3,11 @@
 import json, os, sqlite3
 from contextlib import closing, contextmanager
 from uuid import uuid4
+from functools import lru_cache
 from pathlib import Path
 from io import BytesIO
 from urllib.request import build_opener, ProxyHandler, Request, HTTPRedirectHandler
-from flask import Flask, request, abort, send_file, render_template
+from flask import Flask, request, abort, Response, render_template
 import re
 import jobs
 import minutes
@@ -238,11 +239,36 @@ def detail(key):
 
 @app.get("/meetings/<int:key>/audio")
 def audio(key):
-    result = query("SELECT audio,mime FROM meetings WHERE id=?", (key,))
+    result = query("SELECT length(audio) AS size,mime FROM meetings WHERE id=?", (key,))
     if not result:
         abort(404)
-    r = result[0]
-    return send_file(BytesIO(r["audio"]), mimetype=r["mime"], conditional=True)
+    size = result[0]["size"]
+    start, end = 0, size
+    headers = {"Accept-Ranges": "bytes"}
+    if "Range" in request.headers and "If-Range" not in request.headers:
+        bounds = request.range.range_for_length(size) if request.range else None
+        if not bounds:
+            return Response(status=416, headers={"Content-Range": f"bytes */{size}"})
+        start, end = bounds
+        headers["Content-Range"] = f"bytes {start}-{end-1}/{size}"
+    headers["Content-Length"] = str(end - start)
+
+    def chunks():
+        with database() as db:
+            for offset in range(start, end, 256 * 1024):
+                # Release the read lock before waiting for the audio player.
+                try:
+                    with db.blobopen("meetings", "audio", key, readonly=True) as blob:
+                        blob.seek(offset)
+                        data = blob.read(min(256 * 1024, end - offset))
+                except sqlite3.OperationalError:
+                    if not db.execute("SELECT 1 FROM meetings WHERE id=?", (key,)).fetchone():
+                        return
+                    raise
+                yield data
+
+    return Response(chunks(), status=206 if "Content-Range" in headers else 200,
+                    headers=headers, mimetype=result[0]["mime"])
 
 
 @app.delete("/meetings/<int:key>")
@@ -307,6 +333,7 @@ For each note write text, source (the number in brackets), kind (Decision, Task,
         model=MODEL,
         prompt=prompt,
         stream=False,
+        keep_alive="1m",
         format=schema,
         options=dict(temperature=0, num_ctx=4096, num_predict=600),
     )
@@ -320,9 +347,13 @@ For each note write text, source (the number in brackets), kind (Decision, Task,
     return validate_notes(notes, batch, question)
 
 
+def excerpt_key(text):
+    return text.casefold().strip(""" "'“”‘’.,!?。！？""")
+
+
 def supported_excerpt(text, quote, question):
     """Require verbatim evidence and a topical link when the question has keywords."""
-    excerpt = text.casefold().strip(""" "'“”‘’.,!?。！？""")
+    excerpt = excerpt_key(text)
     line = quote.casefold()
     if not any(c.isalnum() for c in excerpt) or excerpt not in line:
         return False
@@ -330,7 +361,7 @@ def supported_excerpt(text, quote, question):
                   "which when how much many who where why we they it will can please tell "
                   "me meeting discussed decided approved".split())
     words = set(re.findall(r"[a-z]+", question.casefold())) - generic
-    cleaned = re.sub(r"会议|我们|什么|多少|哪天|何时|是否|决定|批准|讨论|负责|谁", " ", question)
+    cleaned = re.sub(r"星期几|周几|会议|我们|什么|多少|哪天|何时|是否|决定|批准|讨论|负责|谁", " ", question)
     pairs = {run[i:i+2] for run in re.findall(r"[一-鿿]+", cleaned) for i in range(len(run)-1)}
     if words and re.search(r"[a-z]", line):
         if words.intersection(re.findall(r"[a-z]+", line)):
@@ -360,6 +391,13 @@ def validate_notes(notes, batch, question):
             re.I,
         ):
             continue
+        fragment = excerpt_key(text)
+        if fragment and fragment not in batch[source].casefold():
+            matches = [i for i, line in batch.items() if fragment in line.casefold()]
+            if len(matches) == 1:
+                source = matches[0]
+            elif matches:
+                continue
         quote = batch[source]
         if question and not supported_excerpt(text, quote, question):
             continue
@@ -415,23 +453,55 @@ def ask(key):
     return jobs.dispatch(analyze, key, q)
 
 
+@lru_cache(maxsize=1)
+def chinese_converter():
+    from opencc import OpenCC
+    return OpenCC("t2s")
+
+
+def simplified(text):
+    if re.search(r"[一-鿿]", text):
+        return chinese_converter().convert(text)
+    return text
+
+
+def transcript_batches(rows, limit=2400):
+    """Bound UTF-8 input including labels, keeping original citation indices."""
+    batch, used = {}, 0
+    for i, row in enumerate(rows):
+        label = len(f"[{i}] ") + 1
+        raw = row["text"].encode()
+        offset = 0
+        while offset < len(raw):
+            piece = raw[offset:offset + limit - label].decode(errors="ignore")
+            if not piece:
+                raise ValueError("Transcript budget too small")
+            if offset + len(piece.encode()) < len(raw):
+                boundary = max(piece.rfind(c) for c in "。！？.!? \n")
+                if boundary >= len(piece) // 2:
+                    piece = piece[:boundary + 1]
+            size = len(piece.encode())
+            if batch and (i in batch or used + size + label > limit or len(batch) >= 32):
+                yield batch
+                batch, used = {}, 0
+            batch[i] = piece
+            used += size + label
+            offset += size
+    if batch:
+        yield batch
+
+
 def analyze(key, question, progress):
     rows = detail(key)["rows"]
     notes = []
-    batches = []
-    batch = {}
-    size = 0
-    for i, r in enumerate(rows):
-        if batch and size + len(r["text"]) > 2200:
-            batches.append(batch)
-            batch, size = {}, 0
-        batch[i] = r["text"]
-        size += len(r["text"])
-    batches.append(batch)
+    total = sum(1 for _ in transcript_batches(rows))
     try:
-        for index, batch in enumerate(batches, 1):
-            progress(f"Reading transcript · {index} / {len(batches)}")
-            notes.extend(infer(batch, question) if question else infer(batch))
+        prompt_question = simplified(question)
+        for index, batch in enumerate(transcript_batches(rows), 1):
+            progress(f"Reading transcript · {index} / {total}")
+            # Normalize only the model input. Preserve the recorded transcript.
+            model_rows = {i: simplified(text) for i, text in batch.items()}
+            notes.extend(infer(model_rows, prompt_question) if question else infer(model_rows))
     except (OSError, ValueError, KeyError, TypeError):
         return {
             "error": f"Check local Ollama and run ollama pull {MODEL}, then retry."

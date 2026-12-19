@@ -25,7 +25,7 @@ Use **中文** or **English** in the header to switch languages without resettin
 
 Drag a recording onto the page to review its filename and title before transcription. On small screens, open **Meetings** for the library and unfinished imports.
 
-Drag along the waveform to seek or focus it and use the arrow keys. The curved arrows jump five seconds. Select the speed to cycle through 1×, 1.25×, 1.5×, 2× and 0.75×. Select a quote to play just that clip. Use the moon or sun button to change the theme.
+For transcripts longer than 15 minutes, the timeline shows speech coverage instead of volume to save memory. Drag along the timeline to seek or focus it and use the arrow keys. The curved arrows jump five seconds. Select the speed to cycle through 1×, 1.25×, 1.5×, 2× and 0.75×. Select a quote to play just that clip. Use the moon or sun button to change the theme.
 
 Search meetings by title or filter the current view by text. Open **…** to rename or delete a meeting.
 

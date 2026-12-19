@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Bound transcript batches by byte size and source count. Keep source IDs across splits and correct misplaced citations when an excerpt matches exactly one row.
+- Stream playback from SQLite and use a speech timeline for long transcripts. Upload and transcription memory limits still apply.
+- Recognize traditional Chinese decisions and tasks. Install updated requirements for OpenCC before running analysis.
+
+### Chinese audio and long meeting checks
+
+Whisper Tiny transcribed a short synthetic Mandarin recording in traditional Chinese. Qwen2.5 1.5B identified the Friday launch, Thursday task and owner, and returned no answer for an absent budget. A separate 33-row synthetic transcript verified citations across two batches. This did not test prolonged microphone capture or overlapping speakers.
+
+
 - Check meeting answers against the cited excerpt and question keywords. This conservative filter can miss paraphrases.
 - Recover explicit Chinese task owners and single dates from the cited line when the model omits them.
 
