@@ -25,10 +25,54 @@ def review(rows):
         text = row["text"].strip()
         if not text or not 0 <= start < end or not math.isfinite(end):
             raise ValueError("Expected nonempty text and finite, increasing timestamps")
-        result.append(dict(start=start, end=end, text=text, kind=classify(text)))
+        item = dict(start=start, end=end, text=text, kind=classify(text))
+        if row.get("uncertain"):
+            item["uncertain"] = True
+        result.append(item)
     if not result:
         raise ValueError("No speech segments found")
     return sorted(result, key=lambda r: r["start"])
+
+
+def timed_rows(segment):
+    """Keep Whisper text intact and split long utterances at timed clause breaks."""
+    words = segment.words or []
+    def original():
+        row = dict(text=segment.text, start=segment.start, end=segment.end)
+        if segment.avg_logprob < -1 or segment.temperature > 0:
+            row["uncertain"] = True
+        return [row]
+
+    if (not words or "".join(w.word for w in words).strip() != segment.text.strip()
+            or any(not (segment.start <= w.start <= w.end <= segment.end)
+                   for w in words)):
+        return original()
+    rows = []
+    first = 0
+    for i, word in enumerate(words):
+        last = i == len(words) - 1
+        start = segment.start if first == 0 else words[first].start
+        if not last:
+            gap = words[i+1].start - word.end
+            duration = word.end - start
+            punct = word.word.rstrip().endswith((".", "!", "?", "。", "！", "？", ",", "，", "；", ";"))
+            if (segment.end - words[i+1].start < 0.6 or duration < 1.0
+                    or not (gap >= 0.9 or (punct and gap >= 0.2 and duration >= 3.5))):
+                continue
+        group = words[first:i+1]
+        text = "".join(w.word for w in group)
+        if not text.strip():
+            return original()
+        row = dict(text=text, start=float(start), end=float(segment.end if last else word.end))
+        # A low score is a replay cue, not an estimate of word error rate.
+        spoken = [w for w in group if any(c.isalnum() for c in w.word)]
+        weak = sum(w.probability < 0.4 for w in spoken)
+        if (segment.avg_logprob < -1 or segment.temperature > 0
+                or (spoken and weak * 4 >= len(spoken))):
+            row["uncertain"] = True
+        rows.append(row)
+        first = i + 1
+    return rows
 
 
 def transcribe(audio, model, progress=lambda _: None, language=None):
@@ -39,7 +83,7 @@ def transcribe(audio, model, progress=lambda _: None, language=None):
     segments, info = engine.transcribe(source, word_timestamps=True, language=language)
     rows = []
     for s in segments:
-        rows.append(dict(text=s.text, start=s.start, end=s.end))
+        rows.extend(timed_rows(s))
         progress(f"Transcribing · {min(100,int(100*s.end/max(info.duration,0.01)))}%")
     return rows
 

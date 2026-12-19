@@ -74,15 +74,29 @@ def home():
     return render_template("index.html")
 
 
+def asr_model(draft=False):
+    final = os.getenv("ECHO_ASR") or "base"
+    return (os.getenv("ECHO_DRAFT_ASR") or final) if draft else final
+
+
+def asr_inventory(model):
+    path = Path(model)
+    if path.is_dir():
+        state = "installed" if all((path / name).is_file() for name in
+                                    ("model.bin", "config.json", "tokenizer.json")) else "incomplete"
+    else:
+        state = "unknown" if path.parent == Path(".") else "incomplete"
+    name = path.name.removeprefix("faster-whisper-")
+    label = name if name in ("tiny", "tiny.en", "base", "base.en", "small", "small.en",
+                             "medium", "large-v2", "large-v3", "turbo") else "custom"
+    return state, label
+
+
 @app.get("/local-models")
 def local_models():
     """Check installation without loading weights, downloading or exposing paths."""
-    asr = Path(os.getenv("ECHO_ASR", "base"))
-    if asr.is_dir():
-        whisper = "installed" if all((asr / name).is_file() for name in
-                                     ("model.bin", "config.json", "tokenizer.json")) else "incomplete"
-    else:
-        whisper = "unknown" if asr.parent == Path(".") else "incomplete"
+    whisper, final = asr_inventory(asr_model())
+    draft_state, draft = asr_inventory(asr_model(draft=True))
     ollama = "offline"
     try:
         client = build_opener(ProxyHandler({}), NoRedirect())
@@ -92,7 +106,8 @@ def local_models():
         ollama = "installed" if MODEL in names or MODEL + ":latest" in names else "missing"
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    return dict(whisper=whisper, ollama=ollama, model=MODEL)
+    return dict(whisper=whisper, final=final, draft=draft, draft_state=draft_state,
+                ollama=ollama, model=MODEL)
 
 
 @app.get("/meetings")
@@ -132,7 +147,7 @@ def preview_text(data, language=None):
     if np.max(np.abs(samples)) < 0.005:
         return {"text": ""}
     try:
-        rows = transcribe(samples, os.getenv("ECHO_ASR", "base"), language=language)
+        rows = transcribe(samples, asr_model(draft=True), language=language)
         return {"text": " ".join(r["text"].strip() for r in rows)}
     except Exception:
         return {"error": "Preview unavailable"}, 503
@@ -292,7 +307,7 @@ def process_audio(title, data, mime, progress, token=None, language=None):
 
     try:
         report("Loading Whisper")
-        rows = transcribe(data, os.getenv("ECHO_ASR", "base"), report, language)
+        rows = transcribe(data, asr_model(), report, language)
     except Cancelled:
         return {"error": "Import cancelled."}, 409
     except Exception:

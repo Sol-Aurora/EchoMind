@@ -232,7 +232,8 @@ class Library(TestCase):
             self.assertEqual(page.get_attribute("html", "lang"), "zh-CN")
             self.assertEqual(page.get_attribute("html", "data-theme"), "dark")
             with patch("app.transcribe", return_value=[
-                dict(start=960, end=963, text="<b>literal</b>")
+                dict(start=30, end=31, text="Another sentence"),
+                dict(start=960, end=963, text="<b>literal</b>", uncertain=True)
             ]):
                 page.evaluate("""() => {
                     const dataTransfer = new DataTransfer();
@@ -242,6 +243,12 @@ class Library(TestCase):
                 self.assertEqual(page.inner_text("#fileName"), "test.wav")
                 page.click("#submit")
                 page.get_by_text("<b>literal</b>", exact=True).wait_for()
+                page.click("#reviewSpeech")
+                self.assertEqual(page.locator("#cards button[data-source]").count(), 1)
+                self.assertEqual(page.get_attribute("#cards button[data-source]", "data-from"), "960")
+                self.assertEqual(page.get_attribute("#reviewSpeech", "aria-pressed"), "true")
+                page.click("#reviewSpeech")
+                self.assertEqual(page.locator("#cards button[data-source]").count(), 2)
                 self.assertEqual(page.locator("#wave i").count(), 144)
                 self.assertEqual(page.locator("#wave i").first.evaluate("bar => bar.style.height"), "5%")
                 self.assertGreater(float(page.locator("#wave i").last.evaluate("bar => parseFloat(bar.style.height)")), 5)

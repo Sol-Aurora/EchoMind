@@ -106,3 +106,14 @@ class Workspace(TestCase):
                 self.assertGreater(float(page.get_attribute("#seek", "max")), 4)
                 self.assertEqual(len(self.client.get("/meetings").json), 1)
             browser.close()
+
+    def test_separate_draft_and_final_models(self):
+        from app import asr_model, preview_text
+        with patch.dict(os.environ, ECHO_ASR="base", ECHO_DRAFT_ASR="tiny"):
+            with patch("app.transcribe", return_value=[dict(text="draft")]) as model:
+                self.assertEqual(preview_text(b"ab" * 16000, "en")["text"], "draft")
+                self.assertEqual(model.call_args.args[1], "tiny")
+                self.assertEqual(model.call_args.kwargs["language"], "en")
+            self.assertEqual(asr_model(), "base")
+        with patch.dict(os.environ, ECHO_ASR="base", ECHO_DRAFT_ASR=""):
+            self.assertEqual(asr_model(draft=True), "base")

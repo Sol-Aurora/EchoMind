@@ -148,6 +148,7 @@
             <div id="shares"></div>
             <small id="coverage"></small>
           </section>
+          <button id="reviewSpeech" hidden aria-pressed="false" data-icon="sound"><span>Check wording</span><strong></strong></button>
           <p id="hint"></p>
           <div id="cards"></div>
         </section>
@@ -240,7 +241,7 @@
     </dialog>
     <dialog id="models" aria-labelledby="modelTitle">
       <div class="dialogHeading"><h2 id="modelTitle">Local models</h2><button id="closeModels" aria-label="Close">×</button></div>
-      <div class="modelRow"><strong>Whisper</strong><span id="asrState"></span><p id="asrTip"></p></div>
+      <div class="modelRow"><strong>Whisper</strong><span id="asrState"></span><code id="asrNames"></code><p id="asrTip"></p></div>
       <div class="modelRow"><strong>Ollama</strong><span id="llmState"></span><code id="modelName"></code><p id="llmTip"></p></div>
       <small>Checks installed files only. No inference or downloads.</small>
       <button id="recheck" class="primary">Check again</button>

@@ -110,3 +110,8 @@
 
 label.speechChoice { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin:14px 0; font-size:14px }
 .speechChoice select { background:var(--bg); color:var(--ink); border:1px solid var(--edge); padding:8px 12px; border-radius:10px; font:inherit }
+
+#asrNames { white-space:pre-line }
+#reviewSpeech { margin:12px 0; font-size:13px; border:1px solid var(--edge); color:var(--action) }
+#reviewSpeech[aria-pressed=true],.reviewCue { background:var(--gold); color:var(--action) }
+.reviewCue { display:inline-block; font-size:12px; font-style:normal; padding:2px 8px; border-radius:6px; margin-inline-start:6px }

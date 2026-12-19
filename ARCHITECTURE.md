@@ -22,4 +22,6 @@ speakers.py streams mono 16 kHz audio through PyAV and computes local WeSpeaker 
 
 static/workspace.js owns the microphone session. MediaRecorder buffers the recording in the browser. static/pcm.js emits signed 16 kHz mono PCM for provisional transcription. The preview endpoint validates the payload length and admits one request at a time through the inference worker. Preview text is transient. The browser keeps only the latest waiting block. Pausing suppresses PCM collection. Stopping releases input tracks. Saving passes compressed audio through the normal recoverable import path.
 
+The microphone draft model defaults to ECHO_ASR unless ECHO_DRAFT_ASR is configured. Word timestamps provide optional clause breaks. For new transcripts, review cues use decoding fallback, average log probability below -1 or at least a quarter of spoken tokens scoring below 0.4. These are playback hints and do not change recognized text or automatically suppress notes.
+
 The task center reads only note and title fields, then updates tasks through the existing version-checked endpoint. minutes.py renders grouped sections to Markdown, Word and PDF in memory. Standalone HTML export remains separate.

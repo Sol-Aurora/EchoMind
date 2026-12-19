@@ -47,7 +47,11 @@ function refreshModelLabels() {
   const {whisper, ollama, model} = inventory;
   const states = {installed:"Installed", incomplete:"Missing files", unknown:"Not verified",
     offline:"Offline", missing:"Not installed", failed:"Check failed"};
+  const draft = inventory.draft_state;
   el("asrState").textContent = tr(states[whisper] || "Checking…");
+  el("asrNames").textContent = inventory.final
+    ? tr("Final transcript") + " · " + inventory.final + "\n" +
+      tr("Live draft") + " · " + inventory.draft + " (" + tr(states[draft]) + ")" : "";
   el("llmState").textContent = tr(states[ollama] || "Checking…");
   el("modelName").textContent = model || "";
   el("asrTip").textContent = tr(({
@@ -62,7 +66,7 @@ function refreshModelLabels() {
     missing:"Install this model in Ollama, then check again."
   })[ollama] || "");
   const state = !ollama ? "checking" :
-    ollama === "installed" && whisper === "installed" ? "installed" : "review";
+    ollama === "installed" && whisper === "installed" && draft === "installed" ? "installed" : "review";
   el("health").dataset.state = state;
   el("health").title = tr("Local models") + " · " + tr(
     {checking:"Checking…", installed:"Installed", review:"Review setup"}[state]);

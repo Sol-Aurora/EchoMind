@@ -14,6 +14,7 @@ services:
       - models:/home/echo/.cache
     environment:
       ECHO_ASR: ${ECHO_ASR:-base}
+      ECHO_DRAFT_ASR: ${ECHO_DRAFT_ASR:-}
       ECHO_LLM: ${ECHO_LLM:-qwen2.5:1.5b}
   ollama:
     image: ollama/ollama:latest

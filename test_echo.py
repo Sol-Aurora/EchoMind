@@ -20,3 +20,24 @@ class Tests(unittest.TestCase):
             "</script><img",
             render(Path("demo.wav"), [dict(start=0, end=1, text="</script><img>")]),
         )
+
+    def test_timed_clauses_and_review_flags(self):
+        from types import SimpleNamespace
+        from echo import timed_rows
+
+        words = [SimpleNamespace(word="We decided to launch.", start=1, end=5, probability=.95),
+                 SimpleNamespace(word=" I will send notes.", start=5.5, end=9, probability=.2)]
+        segment = SimpleNamespace(text="We decided to launch. I will send notes.", words=words,
+                                  start=1, end=9, temperature=0, avg_logprob=-.3)
+        raw = timed_rows(segment)
+        self.assertEqual("".join(x["text"] for x in raw), segment.text)
+        rows = review(raw)
+        self.assertEqual([(x["kind"], x["start"], x["end"]) for x in rows],
+                         [("Decision", 1, 5), ("Action", 5.5, 9)])
+        self.assertNotIn("uncertain", rows[0])
+        self.assertTrue(rows[1]["uncertain"])
+        segment.words = []
+        segment.temperature = .4
+        self.assertEqual(timed_rows(segment), [dict(text=segment.text, start=1, end=9, uncertain=True)])
+        segment.words = words[:1]
+        self.assertEqual(timed_rows(segment)[0]["text"], segment.text)

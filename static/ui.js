@@ -225,7 +225,13 @@ function showDate() {
   el("segments").textContent = current.rows.length +
     (chinese ? " 个片段" : current.rows.length === 1 ? " segment" : " segments");
 }
+let checkWording = false;
+el("reviewSpeech").onclick = () => {
+  checkWording = !checkWording;
+  render();
+};
 function view(next, keepSearch = false) {
+  if (!keepSearch) checkWording = false;
   if (!keepSearch) speakerFilter = null;
   mode = next;
   el("voices").hidden = mode !== "all";
@@ -291,6 +297,14 @@ function render() {
   matchIndex = -1;
   let matches = 0;
   window.drawOverview?.();
+  const flagged = current.rows.filter(row => row.uncertain).length;
+  const review = el("reviewSpeech");
+  review.hidden = mode !== "all" || !flagged;
+  review.setAttribute("aria-pressed", checkWording);
+  review.querySelector("strong").textContent = flagged;
+  if (mode === "all") el("hint").textContent = tr(checkWording
+    ? "Whisper was unsure about some words. Play a clip to check them."
+    : "Select a segment to hear the original audio.");
   const list = el("cards");
   list.replaceChildren();
   const order = ["Decision", "Task", "Question", "Note"];
@@ -307,6 +321,7 @@ function render() {
   let lastKind;
   for (const item of items) {
     const r = current.rows[item.source];
+    if (mode === "all" && checkWording && !r.uncertain) continue;
     if (mode === "high" && r.kind === "Context") continue;
     if (mode === "all" && speakerFilter !== null && speakerKey(r) !== speakerFilter) continue;
     if (pattern && ![item.text, r.speaker, item.owner, item.due].some(v => pattern.test(v || "")))
@@ -333,6 +348,12 @@ function render() {
           ? label(item)
           : tr(r.kind);
     b.querySelector("span").textContent = item.text;
+    if (r.uncertain) {
+      const cue = document.createElement("em");
+      cue.className = "reviewCue";
+      cue.textContent = tr("Check wording");
+      b.querySelector("b").after(cue);
+    }
     if (["notes", "tasks", "answers"].includes(mode)) {
       const quote = document.createElement("p");
       quote.textContent = "“" + r.text + "”";

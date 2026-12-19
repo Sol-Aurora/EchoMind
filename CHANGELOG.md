@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Allow a separate Whisper model for microphone drafts. Split long utterances at timed pauses and flag uncertain passages for playback. Existing transcripts remain unchanged.
+
 - Added English and Chinese speech selection for import, microphone drafts and final transcription. Retried imports keep the original selection.
 - Stream pending uploads and publication in 256 KiB blocks. Roll back incomplete transfers and verify the pending token on each read.
 - Added a web health check and an optional ECHO_WEB_PORT for Compose. See [v0.2.0 verification](RELEASE-0.2.md).

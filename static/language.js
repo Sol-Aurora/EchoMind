@@ -1,4 +1,6 @@
 const zh = new Map(Object.entries({
+  "Check wording": "建议回听", "Final transcript": "最终转写", "Live draft": "实时草稿",
+  "Whisper was unsure about some words. Play a clip to check them.": "部分词语的识别置信度较低，点击片段回听核对。",
   "Spoken language": "录音语言", "Auto-detect": "自动识别",
   "Home": "首页",
   "Select a task to hear its source. Use the checkbox to mark it complete.": "点击待办回听原音，勾选右侧方框标记完成。",

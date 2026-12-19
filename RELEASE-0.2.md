@@ -18,6 +18,19 @@ All eight audio files survived import and playback byte-for-byte. With Whisper T
 
 A separate synthetic 60-second recording transcribed in 22 seconds. In a transfer-only test with stub transcription, the same 16,512,044-byte WAV reduced peak Python allocations from 16,767,017 to 927,448 bytes, measured with tracemalloc from multipart submission to worker completion. Elapsed time increased from 0.41 to 0.83 seconds. A 66,048,044-byte synthetic WAV also round-tripped unchanged. These measurements exclude native allocations and model memory. Long recordings can still exceed RAM during decoding.
 
+## Extended transcription check
+
+A second pass added rows 87, 42, 85, 53, 49, 46, 99 and 17 from the same dataset. Across 16 separate English clips (134.88 seconds, four speaker IDs, 396 reference words), the local CPU comparison used the same import path and English setting for both models.
+
+| Model | Word edits | WER | Total elapsed |
+| --- | ---: | ---: | ---: |
+| Tiny | 142 | 35.9% | 23.50 s |
+| [Base](https://huggingface.co/Systran/faster-whisper-base) | 107 | 27.0% | 43.73 s |
+
+A repeat with the final timing and review logic gave 104 edits (26.3%) in 44.06 seconds. One difficult clip varied between runs. The additional eight clips alone yielded 75 edits for Tiny and 59 for Base. The final pass flagged the two highest-error clips for review, but other clips also contained errors. The review rules were developed on these samples. This is not an independent benchmark or a test of continuous speech.
+
+Separate short runs with one AMI excerpt, a synthetic Mandarin recording and demo.wav measured peak process working sets of 239 MiB with Tiny and 336 MiB with Base. Full meeting memory use can be higher. Both tests used CPU int8.
+
 ## Outstanding checks
 
 - Docker Compose configuration was validated with default port 5050 and alternate port 5051. Runtime startup, persistence and sidecar inference still need an engine test on this build.

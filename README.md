@@ -43,6 +43,18 @@ Select the EchoMind logo to return home. Try the sample to explore playback with
 
 After generating notes, use the overview to jump to decisions, track completed tasks or review open questions. The recording panel displays about seven seconds of recent microphone levels. Pausing recording freezes the display.
 
+## Transcription quality
+
+Set `ECHO_ASR` to a final transcription model and optionally set `ECHO_DRAFT_ASR` to a faster model for microphone drafts. Both accept faster-whisper model names or local directories. If the draft setting is empty it inherits the final model. In PowerShell, run
+
+```powershell
+$env:ECHO_ASR = "base"
+$env:ECHO_DRAFT_ASR = "tiny"
+python app.py
+```
+
+Check both models under **Local models**. In **Transcript**, select **Check wording** to see segments flagged by Whisper scores and replay them. Flags are heuristic. Unflagged passages can still contain errors. Only new transcriptions receive these markers.
+
 ## Record and review
 
 Choose **Spoken language** before recording or importing. Leave auto-detection on for unknown languages, or select English or Chinese when known. This setting affects transcription independently of the interface language. A pending upload keeps its selection on retry.
