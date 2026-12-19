@@ -49,7 +49,7 @@ function showTasks() {
     const check = row.querySelector("input");
     check.checked = !!note.done;
     check.setAttribute("aria-label", note.text);
-    row.querySelector("strong").textContent = note.text;
+    row.querySelector("strong").textContent = (note.stale ? tr("Source edited, review") + " · " : "") + note.text;
     row.querySelector("small").textContent = (note.owner || tr("Unassigned")) + " · " + (note.due || tr("No deadline"));
     row.querySelector("span").textContent = title + " ↗";
     row.querySelector("button").onclick = async () => {

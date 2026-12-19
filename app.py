@@ -41,6 +41,8 @@ def database():
         db.execute("""CREATE TABLE IF NOT EXISTS import_languages(
             token TEXT PRIMARY KEY REFERENCES imports(token) ON DELETE CASCADE,
             language TEXT NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS glossary(
+            id INTEGER PRIMARY KEY CHECK(id=1), terms TEXT NOT NULL)""")
         yield db
 
 
@@ -108,6 +110,37 @@ def local_models():
         pass
     return dict(whisper=whisper, final=final, draft=draft, draft_state=draft_state,
                 ollama=ollama, model=MODEL)
+
+
+@app.get("/meetings/glossary")
+def glossary():
+    result = query("SELECT terms FROM glossary WHERE id=1")
+    return {"terms": json.loads(result[0]["terms"]) if result else []}
+
+
+@app.put("/meetings/glossary")
+def save_terms():
+    if "terms" not in request.form or "previous" not in request.form:
+        abort(400)
+    terms = []
+    seen = set()
+    for line in request.form["terms"].splitlines():
+        term = line.strip()
+        if not term or term.casefold() in seen:
+            continue
+        if len(term) > 48 or not term.isprintable():
+            return {"error": "Use up to 48 characters per term."}, 400
+        terms.append(term)
+        seen.add(term.casefold())
+    if len(terms) > 24 or len(", ".join(terms)) > 240:
+        return {"error": "Use up to 24 terms and 240 characters including separators."}, 400
+    with database() as db:
+        db.execute("INSERT OR IGNORE INTO glossary VALUES(1,'[]')")
+        current = json.loads(db.execute("SELECT terms FROM glossary").fetchone()[0])
+        if request.form["previous"] != "\n".join(current):
+            return {"error": "Vocabulary changed. Reopen it and retry."}, 409
+        db.execute("UPDATE glossary SET terms=? WHERE id=1", (json.dumps(terms),))
+    return {"terms": terms}
 
 
 @app.get("/meetings")
@@ -307,7 +340,8 @@ def process_audio(title, data, mime, progress, token=None, language=None):
 
     try:
         report("Loading Whisper")
-        rows = transcribe(data, asr_model(), report, language)
+        terms = glossary()["terms"]
+        rows = transcribe(data, asr_model(), report, language, **({"terms": terms} if terms else {}))
     except Cancelled:
         return {"error": "Import cancelled."}, 409
     except Exception:
@@ -655,7 +689,11 @@ def transcript_batches(rows, limit=2400):
 
 
 def analyze(key, question, progress):
-    rows = detail(key)["rows"]
+    snapshot = query("SELECT rows FROM meetings WHERE id=?", (key,))
+    if not snapshot:
+        abort(404)
+    original_rows = snapshot[0]["rows"]
+    rows = json.loads(original_rows)
     notes = []
     total = sum(1 for _ in transcript_batches(rows))
     try:
@@ -673,6 +711,8 @@ def analyze(key, question, progress):
     notes = list({(n["source"], n.get("kind"), n["text"]): n for n in notes}.values())
     jobs.checkpoint(cancellable=False)
     if question:
+        if not query("SELECT 1 FROM meetings WHERE id=? AND rows=?", (key, original_rows)):
+            return {"error": "Meeting changed. Reopen it and retry."}, 409
         return dict(id=key, answers=notes, question=question)
     if not notes:
         return {"error": "No supported notes returned. Review the transcript."}, 422
@@ -684,8 +724,8 @@ def analyze(key, question, progress):
     for n in notes:
         if n.get("kind") == "Task" and (n["source"], n["text"]) in completed:
             n["done"] = True
-    if not query("UPDATE meetings SET notes=? WHERE id=? AND notes=? RETURNING id",
-                 (json.dumps(notes), key, raw)):
+    if not query("UPDATE meetings SET notes=? WHERE id=? AND notes=? AND rows=? RETURNING id",
+                 (json.dumps(notes), key, raw, original_rows)):
         return {"error": "Meeting changed. Reopen it and retry."}, 409
     return dict(id=key, notes=notes)
 

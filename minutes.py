@@ -30,6 +30,8 @@ def sections(meeting, zh):
                 owner = n.get("owner") or ("未分配" if zh else "Unassigned")
                 due = n.get("due") or ("无截止日期" if zh else "No deadline")
                 prefix = ("[x] " if n.get("done") else "[ ] ") + prefix + f" {owner} · {due} —"
+            if n.get("stale"):
+                prefix += " [原文已修改，请核对]" if zh else " [Source edited, review]"
             lines.append(f"{prefix} {n['text']}")
         if lines:
             yield cn if zh else en, lines

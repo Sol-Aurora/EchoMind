@@ -7,6 +7,7 @@ from flask import abort, request
 
 import jobs
 from speakers import suggest
+from echo import classify
 
 
 def register(app, query):
@@ -39,6 +40,43 @@ def register(app, query):
         if not changed:
             return {"error": "Meeting changed. Reopen it and retry."}, 409
         return {"id": key, field: value}
+
+    @app.patch("/meetings/<int:key>/transcript")
+    def correct(key):
+        source = request.form.get("source", type=int)
+        result = query("SELECT rows,notes FROM meetings WHERE id=?", (key,))
+        if not result:
+            abort(404)
+        raw = result[0]
+        rows, notes = json.loads(raw["rows"]), json.loads(raw["notes"])
+        if source is None or not 0 <= source < len(rows):
+            abort(400)
+        row = rows[source]
+        conflict = {"error": "Meeting changed. Reopen it and retry."}, 409
+        if request.form.get("previous") != row["text"]:
+            return conflict
+        text = request.form.get("text", "").strip()
+        if not text or len(text) > 4000 or not text.isprintable():
+            return {"error": "Enter one line of up to 4000 characters."}, 400
+        if text == row["text"]:
+            return dict(id=key, rows=rows, notes=notes)
+        if text == row.get("original"):
+            row.pop("original")
+            if row.pop("was_uncertain", False):
+                row["uncertain"] = True
+        else:
+            row.setdefault("original", row["text"])
+            if row.pop("uncertain", False):
+                row["was_uncertain"] = True
+        row.update(text=text, kind=classify(text))
+        for note in notes:
+            if note["source"] == source:
+                note["stale"] = True
+        if not query("""UPDATE meetings SET rows=?,notes=?
+                        WHERE id=? AND rows=? AND notes=? RETURNING id""",
+                     (json.dumps(rows), json.dumps(notes), key, raw["rows"], raw["notes"])):
+            return conflict
+        return dict(id=key, rows=rows, notes=notes)
 
     @app.patch("/meetings/<int:key>/speakers")
     def edit(key):

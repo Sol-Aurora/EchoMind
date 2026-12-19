@@ -37,6 +37,7 @@
         <h4>MEETINGS</h4>
         <div id="library"></div>
         <button id="demo" data-icon="sample">Load sample meeting</button>
+        <button id="vocabulary" data-icon="text">Vocabulary</button>
         <div class="privacy" data-icon="lock">Stored on this device</div>
       </div>
     </aside>
@@ -173,6 +174,29 @@
           <button type="button" id="cancel">Cancel</button>
           <button class="primary" id="submit">Transcribe</button>
         </div>
+      </form>
+    </dialog>
+    <dialog id="termsDialog" aria-labelledby="termsTitle">
+      <form id="termsForm">
+        <h2 id="termsTitle">Vocabulary</h2>
+        <p>One name or term per line. Hints apply to future final transcripts and retries on this device. Existing transcripts stay unchanged.</p>
+        <textarea id="terms" aria-label="Vocabulary" rows="7" maxlength="1200" placeholder="EchoMind"></textarea>
+        <small>Up to 24 terms · 48 characters each · 240 total including separators</small>
+        <p id="termsError" role="alert"></p>
+        <div class="actions"><button type="button" id="cancelTerms">Cancel</button><button id="saveTerms" class="primary">Save vocabulary</button></div>
+      </form>
+    </dialog>
+    <dialog id="correction" aria-labelledby="correctionTitle">
+      <form id="correctionForm">
+        <h2 id="correctionTitle">Edit transcript</h2>
+        <button type="button" id="replaySource" data-icon="play"><time></time></button>
+        <textarea id="wording" aria-label="Edit transcript" required rows="4" maxlength="4000"></textarea>
+        <div id="termChips"></div>
+        <button type="button" id="editTerms" data-icon="plus">Vocabulary</button>
+        <button type="button" id="restoreText">Restore original wording</button>
+        <p id="noteWarning">Existing notes that cite this clip will be marked for review.</p>
+        <p id="correctionError" role="alert"></p>
+        <div class="actions"><button type="button" id="cancelCorrection">Cancel</button><button id="saveCorrection" class="primary">Save correction</button></div>
       </form>
     </dialog>
     <dialog id="editor" aria-labelledby="editHeading">

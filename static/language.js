@@ -1,4 +1,14 @@
 const zh = new Map(Object.entries({
+  "Vocabulary": "专有名词", "Save vocabulary": "保存词表", "Edit transcript": "修改转写",
+  "Save correction": "保存修改", "Edited": "已修改", "Restore original wording": "恢复原始转写",
+  "Source edited, review": "原文已修改，请核对",
+  "Existing notes that cite this clip will be marked for review.": "引用此片段的已有笔记将标记为待核对。",
+  "One name or term per line. Hints apply to future final transcripts and retries on this device. Existing transcripts stay unchanged.": "每行填写一个人名或术语。本机后续的最终转写和重试将参考词表，已有转写保持不变。",
+  "Up to 24 terms · 48 characters each · 240 total including separators": "最多 24 项，每项 48 个字符，含分隔符共 240 个字符",
+  "Use up to 48 characters per term.": "每项最多 48 个字符。",
+  "Use up to 24 terms and 240 characters including separators.": "最多 24 项，含分隔符共 240 个字符。",
+  "Vocabulary changed. Reopen it and retry.": "词表已更新，请重新打开后再试。",
+  "Enter one line of up to 4000 characters.": "请输入不超过 4000 个字符的单行文字。",
   "Check wording": "建议回听", "Final transcript": "最终转写", "Live draft": "实时草稿",
   "Whisper was unsure about some words. Play a clip to check them.": "部分词语的识别置信度较低，点击片段回听核对。",
   "Spoken language": "录音语言", "Auto-detect": "自动识别",
@@ -163,7 +173,7 @@ while (walker.nextNode()) {
   const original = node.data.trim().replace(/\s+/g, " ");
   if (zh.has(original)) bindings.push(() => { node.data = tr(original); });
 }
-for (const input of document.querySelectorAll("input,button,summary,select")) {
+for (const input of document.querySelectorAll("input,button,summary,select,textarea")) {
   for (const key of ["placeholder", "aria-label"]) {
     const original = input.getAttribute(key);
     if (original) bindings.push(() => {

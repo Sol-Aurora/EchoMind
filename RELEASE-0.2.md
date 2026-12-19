@@ -31,6 +31,10 @@ A repeat with the final timing and review logic gave 104 edits (26.3%) in 44.06 
 
 Separate short runs with one AMI excerpt, a synthetic Mandarin recording and demo.wav measured peak process working sets of 239 MiB with Tiny and 336 MiB with Base. Full meeting memory use can be higher. Both tests used CPU int8.
 
+## Long recording check
+
+A 30-minute synthetic WAV contained the 12-second demo followed by 48 seconds of silence in each minute. The Windows native app imported the 57,600,044-byte file with Whisper Base CPU int8 in 225.89 seconds. The process peaked at 419 MiB working set. All 30 minutes had transcript entries and the downloaded audio matched the input byte for byte. Some words were incorrect. This sparse file does not simulate continuous conversation, overlapping voices or 30 minutes of microphone capture.
+
 ## Outstanding checks
 
 - Docker Compose configuration was validated with default port 5050 and alternate port 5051. Runtime startup, persistence and sidecar inference still need an engine test on this build.

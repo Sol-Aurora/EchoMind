@@ -41,3 +41,25 @@ class Tests(unittest.TestCase):
         self.assertEqual(timed_rows(segment), [dict(text=segment.text, start=1, end=9, uncertain=True)])
         segment.words = words[:1]
         self.assertEqual(timed_rows(segment)[0]["text"], segment.text)
+
+    def test_window_continuity(self):
+        from echo import audio_windows
+        import numpy as np
+        import wave
+
+        with wave.open("demo.wav") as audio:
+            original = np.frombuffer(audio.readframes(audio.getnframes()), dtype="<i2")
+        windows = list(audio_windows("demo.wav", seconds=10))
+        self.assertGreater(len(windows), 1)
+        position = 0
+        for samples, start, duration, long_audio in windows:
+            self.assertTrue(long_audio)
+            self.assertAlmostEqual(start, position / 16000)
+            position += len(samples)
+        self.assertTrue(np.array_equal(np.concatenate([w[0] for w in windows])*32768, original))
+
+    def test_vocabulary_hint(self):
+        from echo import vocabulary_hint
+        self.assertIsNone(vocabulary_hint([], "zh"))
+        self.assertEqual(vocabulary_hint(["EchoMind", "小林"], None), "EchoMind，小林。")
+        self.assertEqual(vocabulary_hint(["release notes"], "en"), "release notes.")

@@ -255,9 +255,10 @@ function view(next, keepSearch = false) {
   render();
 }
 function label(n) {
-  return n.kind === "Task"
+  const title = n.kind === "Task"
     ? tr("Task") + " · " + (n.owner || tr("Unassigned")) + " · " + (n.due || tr("No deadline"))
     : tr(n.kind || "Note");
+  return n.stale ? tr("Source edited, review") + " · " + title : title;
 }
 let matchIndex = -1;
 function showMatch(step) {
@@ -348,6 +349,11 @@ function render() {
           ? label(item)
           : tr(r.kind);
     b.querySelector("span").textContent = item.text;
+    if (r.original && mode === "all") {
+      const badge = document.createElement("small");
+      badge.textContent = tr("Edited");
+      b.querySelector("b").after(badge);
+    }
     if (r.uncertain) {
       const cue = document.createElement("em");
       cue.className = "reviewCue";

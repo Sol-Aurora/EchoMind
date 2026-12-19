@@ -115,3 +115,18 @@ label.speechChoice { display:flex; align-items:center; justify-content:space-bet
 #reviewSpeech { margin:12px 0; font-size:13px; border:1px solid var(--edge); color:var(--action) }
 #reviewSpeech[aria-pressed=true],.reviewCue { background:var(--gold); color:var(--action) }
 .reviewCue { display:inline-block; font-size:12px; font-style:normal; padding:2px 8px; border-radius:6px; margin-inline-start:6px }
+
+#vocabulary { justify-content:flex-start; color:var(--accent); margin-bottom:14px }
+#cards .editable:has(.correctText) { border:1px solid var(--edge); border-radius:16px }
+#cards .editable:has(.correctText) > button:first-child { border:0; box-shadow:none; padding-bottom:10px }
+#cards button.correctText { width:auto; margin:0 0 8px 12px; padding:6px 10px; color:var(--accent); border:none;
+  font-size:13px; font-weight:550; min-height:32px; box-shadow:none; flex-direction:row; gap:6px; align-items:center }
+.correctText svg { width:15px }
+#termsDialog,#correction { width:min(520px,94vw); overflow-wrap:anywhere }
+dialog textarea { width:100%; display:block; background:var(--side); border:1px solid var(--edge);
+  font:inherit; color:inherit; resize:vertical; line-height:1.65; padding:12px; border-radius:12px; margin:14px 0 }
+#termChips { display:flex; flex-wrap:wrap; gap:6px; max-height:125px; overflow:auto }
+#termChips button,#replaySource { padding:5px 10px; font-size:13px; min-height:32px; background:var(--tint); color:var(--accent); overflow-wrap:anywhere }
+#replaySource { margin-top:12px }
+#editTerms,#restoreText { display:inline-flex; padding:6px; color:var(--muted); font-size:13px }
+#termsError,#correctionError { color:var(--danger) }

@@ -2,6 +2,7 @@
 
 import argparse, base64, json, math, mimetypes, re
 from pathlib import Path
+from itertools import chain
 
 
 def classify(text):
@@ -75,16 +76,83 @@ def timed_rows(segment):
     return rows
 
 
-def transcribe(audio, model, progress=lambda _: None, language=None):
+def quiet_cut(samples, rate):
+    """Choose a quiet 300 ms interval near the end of a full window."""
+    import numpy as np
+    size = rate * 3 // 10
+    span = size * 30
+    blocks = samples[-span:].reshape(-1, size)
+    power = np.mean(np.square(blocks, dtype=np.float32), axis=1)
+    best = len(power) - 1 - int(np.argmin(power[::-1]))
+    return len(samples) - span + best * size + size // 2
+
+
+def audio_windows(source, seconds=180):
+    """Decode once, keeping contiguous 16 kHz windows and absolute sample offsets."""
+    import av
+    import numpy as np
+
+    rate = 16000
+    if isinstance(source, np.ndarray):
+        yield source, 0, len(source) / rate, False
+        return
+    buffer = np.empty(seconds * rate, dtype=np.int16)
+    offset = used = 0
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=rate)
+    with av.open(source, mode="r", metadata_errors="ignore") as media:
+        duration = (media.duration or 0) / av.time_base
+        for frame in chain(media.decode(audio=0), [None]):
+            if frame is not None:
+                frame.pts = None
+            for mono in resampler.resample(frame):
+                samples = mono.to_ndarray().reshape(-1)
+                while len(samples):
+                    count = min(len(buffer) - used, len(samples))
+                    buffer[used:used+count] = samples[:count]
+                    used += count
+                    samples = samples[count:]
+                    if used == len(buffer):
+                        cut = quiet_cut(buffer, rate)
+                        yield buffer[:cut].astype(np.float32) / 32768, offset / rate, duration, True
+                        offset += cut
+                        used -= cut
+                        buffer[:used] = buffer[cut:]
+    if used:
+        yield buffer[:used].astype(np.float32) / 32768, offset / rate, (offset+used) / rate, bool(offset)
+
+
+def vocabulary_hint(terms, language):
+    if not terms:
+        return None
+    chinese = language == "zh" or (not language and any(re.search(r"[一-鿿]", t) for t in terms))
+    if chinese:
+        return "，".join(terms).rstrip("。") + "。"
+    return ", ".join(terms).rstrip(".") + "."
+
+
+def transcribe(audio, model, progress=lambda _: None, language=None, *, terms=()):
     from faster_whisper import WhisperModel
 
     engine = WhisperModel(model, device="cpu", compute_type="int8")
     source = str(audio) if isinstance(audio, Path) else audio
-    segments, info = engine.transcribe(source, word_timestamps=True, language=language)
     rows = []
-    for s in segments:
-        rows.extend(timed_rows(s))
-        progress(f"Transcribing · {min(100,int(100*s.end/max(info.duration,0.01)))}%")
+    for samples, offset, duration, long_audio in audio_windows(source):
+        def report(position):
+            if duration:
+                progress(f"Transcribing · {min(99, int(100*position/duration))}%")
+            else:
+                progress(f"Transcribing · {int(position)}s")
+
+        report(offset)
+        segments, _ = engine.transcribe(samples, word_timestamps=True, language=language,
+                                        hotwords=vocabulary_hint(terms, language), vad_filter=long_audio)
+        for segment in segments:
+            for row in timed_rows(segment):
+                row["start"] += offset
+                row["end"] += offset
+                rows.append(row)
+            report(offset + segment.end)
+    progress("Transcribing · 100%")
     return rows
 
 

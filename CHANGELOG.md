@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Edit and restore individual transcript clips. Preserve speakers, timestamps and completed tasks. Mark affected notes and exports for review.
+- Maintain local vocabulary for final recognition and manual corrections. Decode long audio in bounded windows with speech detection.
+
+
 - Allow a separate Whisper model for microphone drafts. Split long utterances at timed pauses and flag uncertain passages for playback. Existing transcripts remain unchanged.
 
 - Added English and Chinese speech selection for import, microphone drafts and final transcription. Retried imports keep the original selection.

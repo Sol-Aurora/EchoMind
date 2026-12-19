@@ -55,6 +55,16 @@ python app.py
 
 Check both models under **Local models**. In **Transcript**, select **Check wording** to see segments flagged by Whisper scores and replay them. Flags are heuristic. Unflagged passages can still contain errors. Only new transcriptions receive these markers.
 
+## Correct a transcript
+
+Open **Transcript** and select **Edit transcript** under a clip. Replay the original audio, replace the text and save. Select a vocabulary chip to insert a term at the cursor or replace a selection. Reopen the editor to restore the original wording. Corrections preserve clip times and speaker labels. EchoMind keeps the original wording in the local database until restored or the meeting is deleted.
+
+Saved tasks retain completion status. Older notes citing the edited clip carry a review label in the app and in exports. Regenerate AI notes to refresh them. As before, only unchanged tasks retain completion after regeneration.
+
+Open **Vocabulary** in the sidebar to save up to 24 names or terms, one per line. The list is shared across this local library, including retries. It guides final transcription only. It does not replace past text or guarantee spelling. Clear the list and save to remove all hints. Deleting a meeting does not clear vocabulary.
+
+Long files are decoded in windows of up to three minutes. Speech detection can miss quiet speech and splits can affect words near a boundary. See [the long recording test](RELEASE-0.2.md#long-recording-check).
+
 ## Record and review
 
 Choose **Spoken language** before recording or importing. Leave auto-detection on for unknown languages, or select English or Chinese when known. This setting affects transcription independently of the interface language. A pending upload keeps its selection on retry.

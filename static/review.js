@@ -101,6 +101,13 @@ function appendCard(list, button, item, row) {
     };
   }
   wrap.append(button, action);
+  if (mode === "all") {
+    const editText = document.createElement("button");
+    editText.className = "correctText";
+    editText.append(icon("text"), tr("Edit transcript"));
+    editText.onclick = () => correctTranscript(item.source);
+    wrap.append(editText);
+  }
   list.append(wrap);
 }
 
@@ -159,3 +166,110 @@ document.getElementById("group").onclick = () => {
     }
   });
 };
+
+
+const termsDialog = document.getElementById("termsDialog");
+const correction = document.getElementById("correction");
+let savedTerms = [];
+let termRequest = 0;
+async function fetchTerms() {
+  const version = ++termRequest;
+  const result = await api("/glossary");
+  if (version === termRequest) savedTerms = result.terms;
+}
+function drawTerms() {
+  const field = el("wording");
+  const chips = el("termChips");
+  chips.replaceChildren();
+  for (const term of savedTerms) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.textContent = term;
+    chip.onclick = () => {
+      field.setRangeText(term, field.selectionStart, field.selectionEnd, "end");
+      field.focus();
+    };
+    chips.append(chip);
+  }
+}
+async function openTerms() {
+  toggleShelf(false);
+  el("termsError").textContent = "";
+  el("terms").value = "";
+  el("terms").disabled = el("saveTerms").disabled = true;
+  termsDialog.showModal();
+  try {
+    await fetchTerms();
+    el("terms").value = savedTerms.join("\n");
+    el("terms").disabled = el("saveTerms").disabled = false;
+    if (termsDialog.open) el("terms").focus();
+  } catch (e) {
+    el("termsError").textContent = tr(e.message);
+  }
+}
+document.getElementById("vocabulary").onclick = openTerms;
+document.getElementById("editTerms").onclick = openTerms;
+document.getElementById("cancelTerms").onclick = () => termsDialog.close();
+document.getElementById("termsForm").onsubmit = async event => {
+  event.preventDefault();
+  el("saveTerms").disabled = true;
+  try {
+    const result = await api("/glossary", "PUT", new URLSearchParams({
+      terms:el("terms").value, previous:savedTerms.join("\n")
+    }));
+    savedTerms = result.terms;
+    termsDialog.close();
+    if (correction.open) drawTerms();
+  } catch (e) {
+    el("termsError").textContent = tr(e.message);
+  } finally {
+    el("saveTerms").disabled = false;
+  }
+};
+
+function correctTranscript(source) {
+  const meeting = current;
+  const row = meeting.rows[source];
+  const field = el("wording");
+  el("correctionError").textContent = "";
+  field.value = row.text;
+  el("restoreText").hidden = !row.original;
+  el("restoreText").onclick = () => { field.value = row.original; field.focus(); };
+  el("noteWarning").hidden = !meeting.notes.some(note => note.source === source);
+  el("replaySource").querySelector("time").textContent = clock(row.start) + " – " + clock(row.end);
+  el("replaySource").onclick = () => {
+    end = row.end;
+    audio.currentTime = row.start;
+    playAudio();
+    tick();
+  };
+  el("cancelCorrection").onclick = () => correction.close();
+  correction.onclose = () => audio.pause();
+  el("termChips").replaceChildren();
+  correction.showModal();
+  field.focus();
+  fetchTerms().then(drawTerms).catch(e => el("correctionError").textContent = tr(e.message));
+  el("correctionForm").onsubmit = async event => {
+    event.preventDefault();
+    const text = field.value.replace(/[\r\n]+/g, " ").trim();
+    if (text === row.text) return correction.close();
+    el("saveCorrection").disabled = true;
+    try {
+      const result = await api("/" + meeting.id + "/transcript", "PATCH",
+        new URLSearchParams({source, previous:row.text, text}));
+      if (meeting === current) {
+        Object.assign(current, result);
+        delete current.answers;
+        delete current.question;
+        drawShares();
+        render();
+        library();
+      }
+      correction.close();
+    } catch (error) {
+      el("correctionError").textContent = tr(error.message);
+    } finally {
+      el("saveCorrection").disabled = false;
+    }
+  };
+}

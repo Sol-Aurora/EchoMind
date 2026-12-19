@@ -93,6 +93,20 @@ class Library(TestCase):
             page.locator("#library button").first.click()
             page.wait_for_selector("#wave i")
             page.click("#all")
+            page.click("#vocabulary")
+            page.fill("#terms", "EchoMind\nEchoMind\n林晓")
+            page.click("#saveTerms")
+            page.wait_for_selector("#termsDialog", state="hidden")
+            page.locator(".correctText").first.click()
+            page.fill("#wording", "Review ")
+            page.locator("#termChips button").first.click()
+            self.assertEqual(page.input_value("#wording"), "Review EchoMind")
+            page.click("#saveCorrection")
+            page.get_by_text("Review EchoMind", exact=True).wait_for()
+            page.locator(".correctText").first.click()
+            page.click("#restoreText")
+            page.click("#saveCorrection")
+            page.wait_for_selector("#correction", state="hidden")
             page.fill("#query", "release")
             self.assertEqual(page.locator("#cards mark").count(), 2)
             page.press("#query", "Enter")
@@ -631,3 +645,45 @@ class Library(TestCase):
                     self.assertEqual(res.status_code, 201)
                     self.assertEqual(model.call_args.args[-1], expected)
             self.assertEqual(model.call_count, 3)
+
+    def test_glossary_hints_and_conflicts(self):
+        from io import BytesIO
+        url = "/meetings/glossary"
+        data = dict(terms=" EchoMind\nECHOMIND\n林晓 ", previous="")
+        self.assertEqual(self.c.put(url, data=data, headers=self.h).json["terms"], ["EchoMind", "林晓"])
+        self.assertEqual(self.c.put(url, data=data, headers=self.h).status_code, 409)
+        self.assertEqual(self.c.put(url, data=dict(terms="a"*49, previous=""), headers=self.h).status_code, 400)
+        with patch("app.transcribe", return_value=[dict(text="Test", start=0, end=1)]) as model:
+            self.c.post("/meetings", data={"audio":(BytesIO(b"test"),"test.wav")}, headers=self.h)
+            self.assertEqual(model.call_args.kwargs["terms"], ["EchoMind", "林晓"])
+        result = self.c.put(url, data=dict(terms="", previous="EchoMind\n林晓"), headers=self.h)
+        self.assertEqual(result.json, {"terms":[]})
+
+    def test_correction_preserves_completed_task_and_marks_export(self):
+        self.c.post("/meetings", data={"demo":"1"}, headers=self.h)
+        url = "/meetings/1"
+        self.c.patch(url+"/speakers", data={"source":2, "name":"Maya"}, headers=self.h)
+        old = self.c.get(url).json["rows"][2]
+        with patch("app.infer", return_value=[dict(source=2, kind="Task", text="Send notes", done=True)]):
+            self.c.post(url+"/summary", headers=self.h)
+        data = dict(source=2, previous=old["text"], text="We decided to postpone <test>.")
+        result = self.c.patch(url+"/transcript", data=data, headers=self.h).json
+        row = result["rows"][2]
+        self.assertEqual((row["start"],row["end"],row["speaker"],row["kind"]),
+                         (old["start"],old["end"],"Maya","Decision"))
+        self.assertTrue(result["notes"][0]["stale"] and result["notes"][0]["done"])
+        self.assertEqual(self.c.patch(url+"/transcript", data=data, headers=self.h).status_code,409)
+        self.assertIn(b"Source edited",self.c.get(url+"/export/md").data)
+        restored = self.c.patch(url+"/transcript",data=dict(source=2,previous=row["text"],text=row["original"]),headers=self.h)
+        self.assertEqual(restored.json["rows"][2],old)
+
+    def test_correction_during_analysis(self):
+        from app import analyze
+        self.c.post("/meetings", data={"demo":"1"}, headers=self.h)
+        def change(batch):
+            data = dict(source=1, previous=batch[1], text="Launch on Monday")
+            self.c.patch("/meetings/1/transcript", data=data, headers=self.h)
+            return [dict(source=1, text="Friday")]
+        with patch("app.infer",side_effect=change):
+            self.assertEqual(analyze(1,"",lambda _:None)[1],409)
+        self.assertEqual(self.c.get("/meetings/1").json["notes"],[])
