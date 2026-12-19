@@ -14,7 +14,7 @@ function statusText(message) {
   latestStatus = message;
   el("status").textContent = tr(message);
 }
-async function api(path = "", method = "GET", body, accepted) {
+async function api(path = "", method = "GET", body, accepted, update) {
   const r = await fetch("/meetings" + path, {
     method,
     body,
@@ -31,15 +31,17 @@ async function api(path = "", method = "GET", body, accepted) {
         "Request failed (" + r.status + ")",
     );
   if (data?.job) {
-    accepted?.();
+    accepted?.(data.job);
     if (!path || path.startsWith("/imports/")) await showImports();
     for (;;) {
       const job = await api("/jobs/" + data.job);
+      if (job.cancelled) return {cancelled:true};
       if (job.result) {
         if (job.result.error) throw Error(job.result.error);
         return job.result;
       }
-      statusText(job.state);
+      if (update) update(job);
+      else statusText(job.state);
       await new Promise((resolve) => setTimeout(resolve, 550));
     }
   }
@@ -121,6 +123,7 @@ async function select(id) {
   speakerFilter = null;
   decodedDuration = 0;
   current = m;
+  drawAnalysis();
   window.scrollTo(0, 0);
   el("more").open = false;
   el("question").value = "";
@@ -244,7 +247,43 @@ function label(n) {
     ? tr("Task") + " · " + (n.owner || tr("Unassigned")) + " · " + (n.due || tr("No deadline"))
     : tr(n.kind || "Note");
 }
+let matchIndex = -1;
+function showMatch(step) {
+  const hits = el("cards").querySelectorAll("button[data-source]");
+  if (!hits.length) return;
+  if (matchIndex >= 0) hits[matchIndex]?.classList.remove("activeMatch");
+  if (matchIndex === -1 && step < 0) matchIndex = 0;
+  matchIndex = (matchIndex + step + hits.length) % hits.length;
+  const target = hits[matchIndex];
+  target.classList.add("activeMatch");
+  target.scrollIntoView({block:"center"});
+  el("matchCount").textContent = (matchIndex + 1) + " / " + hits.length;
+}
+el("previousMatch").onclick = () => showMatch(-1);
+el("nextMatch").onclick = () => showMatch(1);
+el("query").onkeydown = event => {
+  if (event.key === "Enter" && !event.isComposing && !el("matches").hidden) {
+    event.preventDefault();
+    showMatch(event.shiftKey ? -1 : 1);
+  }
+};
+function highlight(node, pattern) {
+  const text = node.textContent;
+  const pieces = text.split(pattern);
+  if (pieces.length === 1) return;
+  node.replaceChildren();
+  pieces.forEach((part, i) => {
+    if (i % 2 === 0) return node.append(part);
+    const mark = document.createElement("mark");
+    mark.textContent = part;
+    node.append(mark);
+  });
+}
 function render() {
+  const term = el("query").value.trim();
+  const pattern = term && new RegExp("(" + term.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&") + ")", "iu");
+  matchIndex = -1;
+  let matches = 0;
   const list = el("cards");
   list.replaceChildren();
   const order = ["Decision", "Task", "Question", "Note"];
@@ -263,8 +302,7 @@ function render() {
     const r = current.rows[item.source];
     if (mode === "high" && r.kind === "Context") continue;
     if (mode === "all" && speakerFilter !== null && speakerKey(r) !== speakerFilter) continue;
-    if (![item.text, r.speaker, item.owner, item.due].some((v) =>
-      (v || "").toLowerCase().includes(el("query").value.toLowerCase())))
+    if (pattern && ![item.text, r.speaker, item.owner, item.due].some(v => pattern.test(v || "")))
       continue;
     const b = document.createElement("button");
     b.innerHTML = "<time></time><div><b></b><span></span></div>";
@@ -303,8 +341,16 @@ function render() {
       tick();
     };
     appendCard(list, b, item, r);
+    if (pattern) {
+      matches++;
+      for (const node of b.querySelectorAll("span, p, small, b")) {
+        if (!node.children.length) highlight(node, pattern);
+      }
+    }
   }
   syncPlayer();
+  el("matches").hidden = !matches;
+  el("matchCount").textContent = matches + " " + tr("matches");
   if (!list.children.length)
     list.textContent =
       mode === "answers" && !items.length
@@ -355,31 +401,101 @@ $("form").onsubmit = (e) => {
   upload(new FormData(e.target));
   e.target.reset();
 };
+let analysis;
+function drawAnalysis() {
+  const task = analysis;
+  const panel = el("analysis");
+  panel.hidden = !task || task.id !== current?.id;
+  if (panel.hidden) return;
+  const job = task.job;
+  panel.classList.toggle("failed", !!task.error);
+  el("analysisTitle").textContent = tr(task.question ? "Finding evidence" : "Live notes");
+  el("elapsedAI").textContent = clock((task.finished ?? performance.now()) / 1000 - task.start / 1000);
+  el("stageAI").textContent = tr(task.error || (task.stopping ? "Stopping…" : job.state));
+  el("retryAI").hidden = el("closeAI").hidden = !task.error;
+  el("stopAI").hidden = !!task.error;
+  el("stopAI").disabled = !task.token || task.stopping || job.cancellable === false;
+  const bar = el("progressAI");
+  bar.hidden = !!task.error;
+  if (job.total > 1) {
+    bar.max = job.total;
+    bar.value = job.part - 1;
+  } else bar.removeAttribute("value");
+  const list = el("previewAI");
+  const entries = task.error || task.stopping ? [] : job.preview || [];
+  const key = JSON.stringify([task.id, job.part, entries]);
+  if (task.rendered === key) return;
+  task.rendered = key;
+  if (task.lastPart !== job.part || !entries.length) list.replaceChildren();
+  task.lastPart = job.part;
+  for (const note of entries.slice(list.childElementCount)) {
+    const row = current.rows[note.source];
+    if (!row) continue;
+    const li = document.createElement("li");
+    const time = document.createElement("time");
+    time.textContent = clock(row.start);
+    const text = document.createElement("span");
+    text.textContent = note.text;
+    li.append(time, text);
+    list.append(li);
+  }
+}
+function analyzeMeeting(question = "") {
+  const task = {id:current.id, question, start:performance.now(), job:{state:"Queued"}};
+  analysis = task;
+  el("previewAI").replaceChildren();
+  drawAnalysis();
+  return busy("", async () => {
+    const timer = setInterval(drawAnalysis, 1000);
+    try {
+      const result = await api("/" + task.id + (question ? "/ask" : "/summary"), "POST",
+        question ? new URLSearchParams({question}) : undefined,
+        token => { task.token = token; drawAnalysis(); },
+        job => { task.job = job; drawAnalysis(); });
+      analysis = null;
+      if (result.cancelled) throw Error("Cancelled");
+      if (current?.id === task.id) {
+        Object.assign(current, result);
+        view(question ? "answers" : "notes");
+      }
+    } catch (e) {
+      if (!analysis) throw e;
+      task.error = e.message;
+      task.finished = performance.now();
+    } finally {
+      clearInterval(timer);
+      drawAnalysis();
+    }
+  });
+}
+el("stopAI").onclick = async () => {
+  const task = analysis;
+  task.stopping = true;
+  drawAnalysis();
+  try {
+    const res = await fetch("/meetings/jobs/" + task.token, {method:"DELETE",headers:{"X-Echo":"1"}});
+    if (!res.ok && res.status !== 409) throw Error();
+  } catch {
+    task.stopping = false;
+    if (task === analysis) statusText("Cancel failed. Try again.");
+  }
+  drawAnalysis();
+};
+el("closeAI").onclick = () => { analysis = null; drawAnalysis(); };
+el("retryAI").onclick = () => {
+  if (analysis.question) el("question").value = analysis.question;
+  analyzeMeeting(analysis.question);
+};
 el("generate").onclick = () => {
   if (current.notes.some((n) => n.done) &&
       !confirm(tr("Regenerate notes? Only unchanged tasks keep their completion status."))) return;
-  return busy("Summarizing with local Ollama…", async () => {
-    const result = await api("/" + current.id + "/summary", "POST");
-    if (current?.id === result.id) {
-      current.notes = result.notes;
-      view("notes");
-    }
-  });
+  return analyzeMeeting();
 };
-el("ask").onclick = () =>
-  busy("Looking for evidence…", async () => {
-    const question = el("question").value.trim();
-    if (!question) throw Error("Enter a question first.");
-    const result = await api(
-      "/" + current.id + "/ask",
-      "POST",
-      new URLSearchParams({ question }),
-    );
-    if (result.id === current?.id) {
-      Object.assign(current, result);
-      view("answers");
-    }
-  });
+el("ask").onclick = () => {
+  const question = el("question").value.trim();
+  if (!question) return statusText("Enter a question first.");
+  return analyzeMeeting(question);
+};
 el("remove").onclick = async () => {
   if (
     confirm(tr("Delete this recording, transcript and notes from the library?"))
@@ -432,6 +548,7 @@ el("filter").oninput = () => library();
 el("query").oninput = render;
 function localize() {
   translateTemplate();
+  drawAnalysis();
   updateFile();
   library();
   syncPlayer();

@@ -75,6 +75,15 @@ class Library(TestCase):
             if os.getenv("CAPTURE"):
                 page.screenshot(path="library.png")
             page.click("#all")
+            page.fill("#query", "release")
+            self.assertEqual(page.locator("#cards mark").count(), 2)
+            page.press("#query", "Enter")
+            self.assertEqual(page.inner_text("#matchCount"), "1 / 2")
+            page.press("#query", "Shift+Enter")
+            self.assertEqual(page.locator("#cards .activeMatch").get_attribute("data-source"), "2")
+            page.fill("#query", "[")
+            self.assertTrue(page.is_hidden("#matches"))
+            page.fill("#query", "")
             with patch("review_api.suggest", return_value={0:"Voice 1",1:"Voice 2",2:"Voice 1"}):
                 page.click("#group")
                 page.locator("#shares button").first.get_by_text("Voice 1 · Review").wait_for()
@@ -143,11 +152,31 @@ class Library(TestCase):
             page.wait_for_selector("#cards .done")
             page.click("#notes")
             page.get_by_text("Friday release").wait_for()
-            with patch("app.infer", return_value=[dict(source=1, text="On Friday")]):
+            from threading import Event
+            import jobs
+            release = Event()
+
+            def delayed(batch, question):
+                jobs.checkpoint(preview=[dict(source=1, text="<b>Preview</b>")])
+                release.wait(8)
+                return [dict(source=1, text="obsolete")]
+
+            with patch("app.infer", side_effect=delayed):
                 page.click("#answers")
                 page.fill("#question", "When?")
                 page.click("#ask")
+                page.get_by_text("<b>Preview</b>", exact=True).wait_for()
+                self.assertEqual(page.locator("#previewAI b").count(), 0)
+                page.click("#stopAI")
+                page.wait_for_selector("#status:has-text('Cancelled')")
+                release.set()
+            with patch("app.infer", side_effect=[OSError(), [dict(source=1, text="On Friday")]]) as model:
+                page.click("#ask")
+                page.wait_for_selector("#retryAI")
+                page.fill("#question", "Different")
+                page.click("#retryAI")
                 page.get_by_text("On Friday", exact=True).wait_for()
+                self.assertEqual(model.call_args.args[1], "When?")
                 page.locator("#cards button").first.click()
                 page.wait_for_function("audio.currentTime>=4 && !audio.paused")
             page.evaluate("audio.pause(); audio.currentTime = 5")
@@ -447,3 +476,51 @@ class Library(TestCase):
         self.assertEqual(validate_notes([wrong], rows, "")[0]["source"], 31)
         rows[30] = rows[31]
         self.assertEqual(validate_notes([wrong], rows, ""), [])
+
+    def test_cancel_summary_before_commit(self):
+        from threading import Event
+        import jobs
+
+        self.c.post("/meetings", data={"demo": "1"}, headers=self.h)
+        old = [dict(source=0, text="Existing")]
+        with patch("app.infer", return_value=old):
+            self.c.post("/meetings/1/summary", headers=self.h)
+        started, release = Event(), Event()
+
+        def delayed(batch):
+            started.set()
+            release.wait(5)
+            return [dict(source=1, text="Replace")]
+
+        with patch("app.infer", side_effect=delayed):
+            job = self.c.post("/meetings/1/summary", headers={**self.h, "Prefer":"respond-async"})
+            path = "/meetings/jobs/" + job.json["job"]
+            self.assertTrue(started.wait(3))
+            self.assertEqual(self.c.delete(path).status_code, 403)
+            self.assertEqual(self.c.delete(path, headers=self.h).status_code, 202)
+            release.set()
+            jobs.pool.submit(lambda: None).result(timeout=5)
+        self.assertTrue(self.c.get(path).json["result"]["cancelled"])
+        self.assertEqual(self.c.get("/meetings/1").json["notes"], old)
+        self.assertEqual(self.c.delete(path, headers=self.h).status_code, 409)
+
+    def test_stream_checks_complete_objects(self):
+        import json
+        from app import stream_notes
+
+        def event(text, done=False):
+            return json.dumps(dict(response=text, done=done)).encode()
+
+        with patch("jobs.checkpoint") as report:
+            def chunks():
+                yield event('{"notes":[{"source":0,"text":"Fri')
+                self.assertFalse(any(c.kwargs for c in report.call_args_list))
+                yield event('day"},{"source":8,"text":"Wrong"}')
+                self.assertEqual(report.call_args.kwargs["preview"], [dict(
+                    source=0, kind="Note", text="Friday", due="", owner="")])
+                yield event("]}", True)
+
+            result = stream_notes(chunks(), {0:"Friday"}, "When?")
+            self.assertEqual(len(result), 1)
+        with self.assertRaises(ValueError):
+            stream_notes([event('{"notes":[]}')], {}, "")

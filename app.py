@@ -159,6 +159,11 @@ def job_status(token):
     return jobs.status(token)
 
 
+@app.delete("/meetings/jobs/<token>")
+def cancel_analysis(token):
+    return jobs.cancel(token)
+
+
 @app.get("/meetings/imports")
 def pending_imports():
     return query("SELECT token,title FROM imports ORDER BY rowid")
@@ -332,7 +337,7 @@ For each note write text, source (the number in brackets), kind (Decision, Task,
     payload = dict(
         model=MODEL,
         prompt=prompt,
-        stream=False,
+        stream=True,
         keep_alive="1m",
         format=schema,
         options=dict(temperature=0, num_ctx=4096, num_predict=600),
@@ -343,8 +348,39 @@ For each note write text, source (the number in brackets), kind (Decision, Task,
         {"Content-Type": "application/json"},
     )
     with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=180) as res:
-        notes = json.loads(json.load(res)["response"])["notes"]
-    return validate_notes(notes, batch, question)
+        return stream_notes(res, batch, question)
+
+
+def stream_notes(response, batch, question):
+    """Only preview complete, validated objects from Ollama's NDJSON stream."""
+    output = ""
+    cursor = None
+    decoder = json.JSONDecoder()
+    parsed = 0
+    preview = []
+    for chunk in response:
+        jobs.checkpoint()
+        event = json.loads(chunk)
+        output += event["response"]
+        if cursor is None:
+            match = re.match(r'^\s*\{\s*"notes"\s*:\s*\[', output)
+            if match:
+                cursor = match.end()
+        while cursor is not None and parsed < 5:
+            start = cursor + len(output[cursor:]) - len(output[cursor:].lstrip(" \n\r\t,"))
+            try:
+                note, cursor = decoder.raw_decode(output, start)
+            except ValueError:
+                break
+            parsed += 1
+            preview.extend(validate_notes([note], batch, question))
+            jobs.checkpoint(preview=preview.copy())
+        if event.get("done"):
+            notes = json.loads(output)["notes"]
+            if not isinstance(notes, list):
+                raise ValueError("Invalid notes")
+            return validate_notes(notes, batch, question)
+    raise ValueError("Incomplete generation")
 
 
 def excerpt_key(text):
@@ -442,7 +478,7 @@ def validate_notes(notes, batch, question):
 
 @app.post("/meetings/<int:key>/summary")
 def summarize(key):
-    return jobs.dispatch(analyze, key, "")
+    return jobs.dispatch(analyze, key, "", cancellable=True)
 
 
 @app.post("/meetings/<int:key>/ask")
@@ -450,7 +486,7 @@ def ask(key):
     q = request.form.get("question", "").strip()
     if not 1 <= len(q) <= 300:
         abort(400)
-    return jobs.dispatch(analyze, key, q)
+    return jobs.dispatch(analyze, key, q, cancellable=True)
 
 
 @lru_cache(maxsize=1)
@@ -498,6 +534,7 @@ def analyze(key, question, progress):
     try:
         prompt_question = simplified(question)
         for index, batch in enumerate(transcript_batches(rows), 1):
+            jobs.checkpoint(part=index, total=total, preview=[], completed=len(notes))
             progress(f"Reading transcript · {index} / {total}")
             # Normalize only the model input. Preserve the recorded transcript.
             model_rows = {i: simplified(text) for i, text in batch.items()}
@@ -507,6 +544,7 @@ def analyze(key, question, progress):
             "error": f"Check local Ollama and run ollama pull {MODEL}, then retry."
         }, 503
     notes = list({(n["source"], n.get("kind"), n["text"]): n for n in notes}.values())
+    jobs.checkpoint(cancellable=False)
     if question:
         return dict(id=key, answers=notes, question=question)
     if not notes:

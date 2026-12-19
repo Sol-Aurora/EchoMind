@@ -107,6 +107,23 @@
             </div>
             <button id="generate" data-icon="spark">Generate AI notes</button>
           </div>
+          <section id="analysis" hidden>
+            <div class="analysisHead">
+              <strong id="analysisTitle"></strong>
+              <time id="elapsedAI"></time>
+              <button id="stopAI">Cancel</button>
+              <button id="retryAI" hidden>Retry</button>
+              <button id="closeAI" aria-label="Close" hidden>×</button>
+            </div>
+            <p id="stageAI" role="status"></p>
+            <progress id="progressAI" aria-labelledby="stageAI"></progress>
+            <ol id="previewAI" aria-live="polite"></ol>
+          </section>
+          <div id="matches" hidden>
+            <span id="matchCount" role="status"></span>
+            <button id="previousMatch" aria-label="Previous match">↑</button>
+            <button id="nextMatch" aria-label="Next match">↓</button>
+          </div>
           <section id="voices" hidden>
             <div class="voice-head">
               <h3 data-icon="wave">Speakers</h3>
