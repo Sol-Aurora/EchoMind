@@ -1,5 +1,16 @@
 # Development history
 
+## Unreleased
+
+- Check meeting answers against the cited excerpt and question keywords. This conservative filter can miss paraphrases.
+- Recover explicit Chinese task owners and single dates from the cited line when the model omits them.
+
+### Native CPU smoke test
+
+With Ollama qwen2.5:1.5b (Q4_K_M), the same seven checks improved from four passes to seven. The English fixture used Whisper Tiny on synthetic audio. The Chinese fixture used text only. Both returned Friday for launch and no answer for an unspecified budget. The Chinese task retained its owner and Thursday deadline. These short development fixtures do not measure general accuracy.
+
+The final run took 21.08 seconds for the cold English summary, 11.50 seconds for the warm Chinese summary and 2.22 to 3.22 seconds per warm question. Ollama reported 1,118 MiB loaded. System memory was tight. Run requests sequentially on low-memory machines.
+
 ## v0.1.0 release candidate
 
 - Added browser recording, local draft transcription, grouped notes, a task center and Markdown, DOCX and PDF exports. See [release notes](RELEASE.md).

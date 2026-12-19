@@ -320,6 +320,28 @@ For each note write text, source (the number in brackets), kind (Decision, Task,
     return validate_notes(notes, batch, question)
 
 
+def supported_excerpt(text, quote, question):
+    """Require verbatim evidence and a topical link when the question has keywords."""
+    excerpt = text.casefold().strip(""" "'“”‘’.,!?。！？""")
+    line = quote.casefold()
+    if not any(c.isalnum() for c in excerpt) or excerpt not in line:
+        return False
+    generic = set("a an the of to for about in on by at did do does is are was were what "
+                  "which when how much many who where why we they it will can please tell "
+                  "me meeting discussed decided approved".split())
+    words = set(re.findall(r"[a-z]+", question.casefold())) - generic
+    cleaned = re.sub(r"会议|我们|什么|多少|哪天|何时|是否|决定|批准|讨论|负责|谁", " ", question)
+    pairs = {run[i:i+2] for run in re.findall(r"[一-鿿]+", cleaned) for i in range(len(run)-1)}
+    if words and re.search(r"[a-z]", line):
+        if words.intersection(re.findall(r"[a-z]+", line)):
+            return True
+        if not pairs:
+            return False
+    if pairs and re.search(r"[一-鿿]", line):
+        return any(pair in line for pair in pairs)
+    return True
+
+
 def validate_notes(notes, batch, question):
     valid = []
     for n in notes[:5]:
@@ -330,7 +352,7 @@ def validate_notes(notes, batch, question):
         if type(source) != int or source not in batch or not isinstance(text, str):
             continue
         text = text.strip()
-        if not text or text.isdecimal():
+        if not text or (not question and text.isdecimal()):
             continue
         if question and re.search(
             r"none of|not (?:mentioned|provided|specified|discussed|contain)|no information|未提及|没有提到|未提供",
@@ -339,6 +361,8 @@ def validate_notes(notes, batch, question):
         ):
             continue
         quote = batch[source]
+        if question and not supported_excerpt(text, quote, question):
+            continue
         kind = n.get("kind", "Note")
         if kind not in ("Task", "Question", "Decision", "Note") or question:
             kind = "Note"
@@ -365,6 +389,15 @@ def validate_notes(notes, batch, question):
             )
             if date:
                 due = due or date[0]
+            assignee = re.match(r"^(?:由)?([一-鿿]{2,4})负责", quote)
+            if assignee and assignee[1] not in ("我们", "大家", "他们", "你们", "有人"):
+                owner = owner or assignee[1]
+            dates = re.findall(
+                r"(?:本|下|这)?(?:周|星期)[一二三四五六日天]|今天|明天|后天|(?:\d{1,2}月)?\d{1,2}[日号]",
+                quote,
+            )
+            if len(dates) == 1:
+                due = due or dates[0]
         valid.append(dict(source=source, text=text, kind=kind, owner=owner, due=due))
     return valid
 

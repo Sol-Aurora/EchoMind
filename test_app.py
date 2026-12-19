@@ -360,3 +360,29 @@ class Library(TestCase):
         self.assertEqual(self.c.patch("/meetings/1/tasks",data=data,headers=self.h).status_code,409)
         owner = self.c.post("/meetings/search",data={"q":"sam"},headers=self.h).json
         self.assertEqual(owner,[dict(id=1,source=2,text="Send notes")])
+
+    def test_extractive_qa(self):
+        from app import validate_notes
+
+        batch = {0: "We decided to launch on Friday.", 1: "小林负责在周四发送发布说明。"}
+        def answer(text, question, source=0):
+            return validate_notes([dict(source=source, text=text)], batch, question)
+
+        self.assertEqual(answer("Friday", "When is the launch?")[0]["source"], 0)
+        self.assertEqual(answer("Friday", "When is the budget due?"), [])
+        self.assertEqual(answer("I will send notes tomorrow.", "What budget was approved?"), [])
+        self.assertEqual(answer("{", "会议批准了多少预算？", 1), [])
+        self.assertEqual(answer("周四", "会议批准了多少预算？", 1), [])
+        self.assertEqual(answer("周四", "哪天发送发布说明？", 1)[0]["source"], 1)
+        self.assertEqual(answer("Wednesday", "When is the launch?"), [])
+
+    def test_chinese_task_fields(self):
+        from app import validate_notes
+
+        def task(quote):
+            return validate_notes([dict(source=0, text="发布说明", kind="Task")], {0:quote}, "")[0]
+
+        assigned = task("小林负责在周四发送发布说明。")
+        self.assertEqual((assigned["owner"], assigned["due"]), ("小林", "周四"))
+        unknown = task("我们负责在周三或周四发送发布说明。")
+        self.assertEqual((unknown["owner"], unknown["due"]), ("", ""))
